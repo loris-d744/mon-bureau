@@ -21,17 +21,27 @@ public sealed class TaskbarService
         _timer.Tick += (_, _) => { if (Hidden) HideWindows(); };
     }
 
-    private static IntPtr Tray => FindWindow("Shell_TrayWnd", null);
+    /// <summary>La barre de Windows (celle d'Explorer), jamais la zone de notification que MonBureau crée lui-même.</summary>
+    public static IntPtr Tray => AllTaskbars().FirstOrDefault(h => ClassOf(h) == "Shell_TrayWnd");
+
+    private static readonly uint OwnPid = (uint)Environment.ProcessId;
+
+    private static string ClassOf(IntPtr h)
+    {
+        var sb = new StringBuilder(64);
+        GetClassName(h, sb, sb.Capacity);
+        return sb.ToString();
+    }
 
     private static List<IntPtr> AllTaskbars()
     {
         var list = new List<IntPtr>();
         EnumWindows((h, _) =>
         {
-            var sb = new StringBuilder(64);
-            GetClassName(h, sb, sb.Capacity);
-            var cls = sb.ToString();
-            if (cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") list.Add(h);
+            var cls = ClassOf(h);
+            if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return true;
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid != OwnPid) list.Add(h);
             return true;
         }, IntPtr.Zero);
         return list;

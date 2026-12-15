@@ -6,6 +6,13 @@ namespace MonBureau.Native;
 /// <summary>Appels Win32 utilisés par MonBureau.</summary>
 internal static class NativeMethods
 {
+    // ---------- Souris ----------
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CursorPoint { public int X, Y; }
+
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out CursorPoint p);
+    [DllImport("user32.dll")] public static extern uint GetDoubleClickTime();
+
     // ---------- Fenêtres ----------
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TOOLWINDOW = 0x00000080;

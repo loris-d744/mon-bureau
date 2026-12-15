@@ -31,6 +31,7 @@ public partial class BarWindow : Window
         // Sur écran ultra-large, la barre reste dans la zone centrale (tout est dans le champ de vision).
         BarBorder.MaxWidth = SafeArea.Width;
         WindowsList.ItemsSource = _windows;
+        TrayList.ItemsSource = App.Current.Tray.Icons;
         SourceInitialized += OnSourceInitialized;
         _fast.Tick += (_, _) => RefreshWindows();
         _slow.Tick += (_, _) => RefreshClockAndStatus();
@@ -286,5 +287,67 @@ public partial class BarWindow
             var items = holder.ContextMenu.Items.OfType<MenuItem>().Select(m => (m.IsEnabled ? "" : "(grisé) ") + m.Header);
             yield return $"[{w.Title}] " + string.Join(" | ", items);
         }
+    }
+}
+
+public partial class BarWindow
+{
+    // ------------------------------------------------------------ icônes cachées
+
+    private void Tray_Click(object sender, RoutedEventArgs e)
+    {
+        if (TrayPopup.IsOpen) { TrayPopup.IsOpen = false; return; }
+        TrayEmpty.Visibility = App.Current.Tray.Icons.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TrayEmpty.Text = App.Current.Tray.Started ? "Aucune icône cachée" : "Zone de notification indisponible";
+        TrayPopup.IsOpen = true;
+
+        // Ouverture avec un petit rebond, depuis le bouton
+        var spring = new System.Windows.Media.Animation.DoubleAnimation(0.86, 1, TimeSpan.FromMilliseconds(460))
+        { EasingFunction = new SpringEase { Damping = 7.5, Frequency = 12 } };
+        TrayScale.BeginAnimation(ScaleTransform.ScaleXProperty, spring);
+        TrayScale.BeginAnimation(ScaleTransform.ScaleYProperty, spring);
+        TrayCard.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        TrayChevron.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(180, TimeSpan.FromMilliseconds(220)));
+    }
+
+    private void TrayPopup_Closed(object? sender, EventArgs e) =>
+        TrayChevron.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
+
+    private static ManagedShell.WindowsTray.NotifyIcon? TrayIconOf(object sender) =>
+        (sender as FrameworkElement)?.DataContext as ManagedShell.WindowsTray.NotifyIcon;
+
+    private void TrayIcon_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (TrayIconOf(sender) is not { } icon || sender is not FrameworkElement el) return;
+        // L'appli place sa bulle ou son menu par rapport à l'icône
+        var topLeft = el.PointToScreen(new Point(0, 0));
+        var bottomRight = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
+        TrayHost.SetPlacement(icon, new Rect(topLeft, bottomRight));
+        TrayHost.MouseEnter(icon);
+    }
+
+    private void TrayIcon_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (TrayIconOf(sender) is { } icon) TrayHost.MouseLeave(icon);
+    }
+
+    private void TrayIcon_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (TrayIconOf(sender) is { } icon) TrayHost.MouseMove(icon);
+    }
+
+    private void TrayIcon_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (TrayIconOf(sender) is { } icon) TrayHost.MouseDown(icon, e.ChangedButton);
+        e.Handled = true;
+    }
+
+    private void TrayIcon_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (TrayIconOf(sender) is not { } icon) return;
+        // Comme Windows : le menu se ferme pour laisser la place à l'appli ou à son menu
+        TrayPopup.IsOpen = false;
+        TrayHost.MouseUp(icon, e.ChangedButton);
+        e.Handled = true;
     }
 }

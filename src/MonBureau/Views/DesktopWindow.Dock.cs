@@ -85,7 +85,9 @@ public partial class DesktopWindow
     private static (ScaleTransform scale, TranslateTransform move)? Transforms(object sender)
     {
         if (sender is not DependencyObject d || Find<Grid>(d, "art") is not Grid art) return null;
-        var g = (TransformGroup)art.RenderTransform;
+        // Les transformations venues du modèle XAML sont gelées : on en met des neuves, animables
+        if (art.RenderTransform is not TransformGroup g || g.IsFrozen || g.Children.Count < 2)
+            art.RenderTransform = g = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         return ((ScaleTransform)g.Children[0], (TranslateTransform)g.Children[1]);
     }
 
@@ -219,5 +221,26 @@ public partial class DesktopWindow
         var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
         if (then != null) a.Completed += (_, _) => then();
         el.BeginAnimation(OpacityProperty, a);
+    }
+}
+
+public partial class DesktopWindow
+{
+    /// <summary>Pour le mode test : survol et rebond de la première icône du dock.</summary>
+    internal void TestHoverDock()
+    {
+        var container = DockList.ItemContainerGenerator.ContainerFromIndex(0) as DependencyObject;
+        var button = container == null ? null : FindButton(container);
+        if (button == null) throw new InvalidOperationException("Aucune icône dans le dock");
+        Magnify(button, 1.18);
+        Bounce(button);
+
+        static Button? FindButton(DependencyObject d)
+        {
+            if (d is Button b) return b;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (FindButton(VisualTreeHelper.GetChild(d, i)) is Button f) return f;
+            return null;
+        }
     }
 }

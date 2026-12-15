@@ -12,6 +12,7 @@ public partial class App : Application
     public Settings Settings { get; private set; } = null!;
     public Library Library { get; private set; } = null!;
     public TaskbarService Taskbar { get; private set; } = null!;
+    public TrayHost Tray { get; } = new();
 
     private DesktopWindow? _desktop;
     private BarWindow? _bar;
@@ -74,6 +75,7 @@ public partial class App : Application
         ThreadPool.RegisterWaitForSingleObject(_quitEvent, (_, _) => Dispatcher.BeginInvoke(Quit), null, -1, true);
 
         Taskbar.Hide();
+        Tray.Start();
         _bar = new BarWindow();
         _bar.Show();
         _desktop = new DesktopWindow();
@@ -107,16 +109,19 @@ public partial class App : Application
         try
         {
             await Task.Delay(9000);
-            var tray = Native.NativeMethods.FindWindow("Shell_TrayWnd", null);
+            var tray = Services.TaskbarService.Tray;
             log.AppendLine($"Barre Windows visible : {Native.NativeMethods.IsWindowVisible(tray)}");
             log.AppendLine($"Zone de travail : {SystemParameters.WorkArea}");
             log.AppendLine($"Écran : {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
             log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
             log.AppendLine($"Barre : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}");
             foreach (var line in _bar!.TestWindowMenus()) log.AppendLine("Menu barre " + line);
+            log.AppendLine($"Icônes cachées : {Tray.Icons.Count} (" + string.Join(", ", Tray.Icons.Select(i => i.Title?.Split('\n')[0])) + ")");
             log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");
             Snap(_bar, "0-barre");
             Snap(_desktop, "1-accueil");
+            try { _desktop.TestHoverDock(); await Task.Delay(260); Snap(_desktop, "1a-dock-survol"); log.AppendLine("Survol du dock : OK"); }
+            catch (Exception ex) { log.AppendLine("Survol du dock : ERREUR " + ex.Message); }
             // Widgets de démonstration (retirés à la fin du test)
             var before = Settings.Widgets.Select(w => w.Id).ToHashSet();
             if (Settings.Widgets.Count == 0)
@@ -159,7 +164,7 @@ public partial class App : Application
         catch (Exception ex) { log.AppendLine("ERREUR : " + ex); }
         File.WriteAllText(Path.Combine(dir, "etat.txt"), log.ToString());
         Quit();
-        var trayAfter = Native.NativeMethods.FindWindow("Shell_TrayWnd", null);
+        var trayAfter = Services.TaskbarService.Tray;
         File.AppendAllText(Path.Combine(dir, "etat.txt"), $"Barre Windows visible après fermeture : {Native.NativeMethods.IsWindowVisible(trayAfter)}\n");
     }
 
@@ -204,6 +209,7 @@ public partial class App : Application
     {
         if (_quitting) return;
         _quitting = true;
+        try { Tray.Dispose(); } catch (Exception ex) { Log(ex); }
         try { Taskbar.Restore(); } catch (Exception ex) { Log(ex); }
         try { _bar?.RemoveAppBar(); } catch (Exception ex) { Log(ex); }
         try { _desktop?.AllowClose(); } catch { }
