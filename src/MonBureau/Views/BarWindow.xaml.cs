@@ -15,7 +15,7 @@ namespace MonBureau.Views;
 /// <summary>Notre barre des tâches : une « AppBar » Windows en bas de l'écran.</summary>
 public partial class BarWindow : Window
 {
-    public const double BarHeight = 60;
+    public const double BarHeight = 68;
 
     private readonly ObservableCollection<OpenWindow> _windows = new();
     private readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -28,6 +28,8 @@ public partial class BarWindow : Window
     public BarWindow()
     {
         InitializeComponent();
+        // Sur écran ultra-large, la barre reste dans la zone centrale (tout est dans le champ de vision).
+        BarBorder.MaxWidth = SafeArea.Width;
         WindowsList.ItemsSource = _windows;
         SourceInitialized += OnSourceInitialized;
         _fast.Tick += (_, _) => RefreshWindows();
@@ -94,6 +96,8 @@ public partial class BarWindow : Window
                 case ABN_FULLSCREENAPP:
                     // Un jeu ou une vidéo passe en plein écran : la barre passe derrière.
                     bool full = lParam != IntPtr.Zero;
+                    // Notre propre bureau (plein écran lui aussi) ne doit pas faire disparaître la barre.
+                    if (full && GetWindowThreadProcessId(GetForegroundWindow(), out uint pid) != 0 && pid == Environment.ProcessId) break;
                     Topmost = !full;
                     if (full) SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     break;

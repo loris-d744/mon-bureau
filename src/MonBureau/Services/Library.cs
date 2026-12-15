@@ -247,6 +247,7 @@ public sealed class Library
             _ = Covers.EnsureCoverAsync(g);
         }
 
+        foreach (var a in apps) a.IsHome = IsHome(a);
         Apps = apps;
         Games = games;
         Changed?.Invoke();
@@ -310,6 +311,46 @@ public sealed class Library
         Settings.ManualGames.RemoveAll(m => m.Id == id);
         Settings.CustomNames.Remove(id);
         Settings.CustomCovers.Remove(id);
+        Settings.Save();
+        Rebuild();
+    }
+
+    // ------------------------------------------------------------ « Mes applis »
+
+    /// <summary>Applis courantes proposées d'office dans « Mes applis » (si elles sont installées).</summary>
+    private static readonly System.Text.RegularExpressions.Regex Everyday = new(
+        @"^(Google Chrome|Discord|Claude|Blender( \d.*)?|Steam|Epic Games Launcher|Rockstar Games Launcher|GOG GALAXY|" +
+        @"Explorateur de fichiers|Param[eè]tres|Spotify|OBS Studio.*|VLC.*|Apple Music|Microsoft Store|Outil Capture d.[ée]cran|" +
+        @"Wallpaper Engine|DSX|NVIDIA App|SteelSeries GG|Visual Studio Code|qBittorrent|MSI Afterburner|Calculatrice|" +
+        @"WhatsApp|Telegram.*|Netflix|Photoshop.*|Premiere Pro.*|DaVinci Resolve|Notion|Firefox|Brave|Opera GX.*)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Noms des applis épinglées à la barre des tâches Windows.</summary>
+    private static readonly Lazy<HashSet<string>> TaskbarPins = new(() =>
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+            return Directory.EnumerateFiles(dir, "*.lnk").Select(f => GameSources.Normalize(Path.GetFileNameWithoutExtension(f))).ToHashSet();
+        }
+        catch { return new HashSet<string>(); }
+    });
+
+    private bool IsHome(AppItem a)
+    {
+        var s = Settings;
+        if (s.HomeApps.Contains(a.Id)) return true;
+        if (s.HomeRemoved.Contains(a.Id)) return false;
+        return Everyday.IsMatch(a.Name.Trim())
+            || TaskbarPins.Value.Contains(GameSources.Normalize(a.Name))
+            || (s.Usage.TryGetValue(a.Id, out var u) && u.Count >= 3);
+    }
+
+    public void SetHome(AppItem a, bool home)
+    {
+        if (home) { Settings.HomeApps.Add(a.Id); Settings.HomeRemoved.Remove(a.Id); }
+        else { Settings.HomeApps.Remove(a.Id); Settings.HomeRemoved.Add(a.Id); }
         Settings.Save();
         Rebuild();
     }

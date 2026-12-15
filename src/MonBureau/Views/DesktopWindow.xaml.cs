@@ -80,7 +80,10 @@ public partial class DesktopWindow : Window
         Left = 0;
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
-        Height = wa.Bottom;
+        // Le bureau passe aussi sous la barre (pas de bande différente en bas) ; le contenu s'arrête au-dessus.
+        Height = SystemParameters.PrimaryScreenHeight;
+        double under = Math.Max(0, SystemParameters.PrimaryScreenHeight - wa.Bottom);
+        Body.Margin = new Thickness(SafeArea.Side(40), 34, SafeArea.Side(40), 18 + under);
     }
 
     private void Tick()
@@ -122,7 +125,7 @@ public partial class DesktopWindow : Window
 
     private void RestoreChoices()
     {
-        (S.DesktopTab == "games" ? TabGames : TabApps).IsChecked = true;
+        (S.DesktopTab switch { "games" => TabGames, "all" => TabAll, _ => TabApps }).IsChecked = true;
         Check(AppControls, S.AppSort, "appsort");
         Check(GameControls, S.GameSort, "gamesort");
         Check(GameControls, S.GameFilter, "gamefilter");
@@ -137,8 +140,7 @@ public partial class DesktopWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        bool games = TabGames.IsChecked == true;
-        S.DesktopTab = games ? "games" : "apps";
+        S.DesktopTab = TabGames.IsChecked == true ? "games" : TabAll.IsChecked == true ? "all" : "apps";
         if (!_ready) return;
         S.Save();
         Refresh();
@@ -186,12 +188,18 @@ public partial class DesktopWindow : Window
         }
         else
         {
-            _shownApps = Lib.SortApps(Lib.Apps.Where(a => Matches(a.Name, q)), S.AppSort).ToList();
+            // « Mes applis » : les favorites ; une recherche porte toujours sur toutes les applis.
+            bool home = S.DesktopTab == "apps" && q.Length == 0;
+            var source = home ? Lib.Apps.Where(a => a.IsHome) : Lib.Apps.Where(a => Matches(a.Name, q));
+            _shownApps = Lib.SortApps(source, S.AppSort).ToList();
+            AppsList.ItemTemplate = (DataTemplate)FindResource(home ? "HomeTile" : "AppTile");
             AppsList.ItemsSource = _shownApps;
-            EmptyText.Text = Lib.Apps.Count == 0 ? "Chargement des applications…" : "Aucune application ne correspond.";
+            EmptyText.Text = Lib.Apps.Count == 0 ? "Chargement des applications…"
+                : home ? "Aucune appli ici pour l'instant." : "Aucune application ne correspond.";
             EmptyText.Visibility = _shownApps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        HomeHint.Visibility = !games && S.DesktopTab == "apps" && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         StatusText.Text = Lib.Status ?? "";
         StatusText.Visibility = string.IsNullOrEmpty(Lib.Status) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -238,6 +246,17 @@ public partial class DesktopWindow : Window
     private void App_Click(object sender, RoutedEventArgs e)
     {
         if (Item<AppItem>(sender) is AppItem a) Lib.Launch(a);
+    }
+
+    private void AppMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu || menu.DataContext is not AppItem a) return;
+        ((MenuItem)menu.Items[1]).Header = a.IsHome ? "Retirer de Mes applis" : "Ajouter à Mes applis";
+    }
+
+    private void AppHome_Click(object sender, RoutedEventArgs e)
+    {
+        if (Item<AppItem>(sender) is AppItem a) Lib.SetHome(a, !a.IsHome);
     }
 
     private void AppToGame_Click(object sender, RoutedEventArgs e)

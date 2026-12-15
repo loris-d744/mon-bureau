@@ -25,14 +25,14 @@
         <Style x:Key="Chip" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="bd" CornerRadius="15" Background="#14FFFFFF" Padding="13,6">
+                        <Border x:Name="bd" CornerRadius="17" Background="#14FFFFFF" Padding="16,7">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -51,12 +51,12 @@
 
         <!-- ===== Onglets Applications / Jeux ===== -->
         <Style x:Key="Segment" TargetType="RadioButton" BasedOn="{StaticResource Chip}">
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="16.5"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="bd" CornerRadius="17" Background="Transparent" Padding="22,8">
+                        <Border x:Name="bd" CornerRadius="20" Background="Transparent" Padding="26,9">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>

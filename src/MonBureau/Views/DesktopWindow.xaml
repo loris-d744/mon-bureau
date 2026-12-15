@@ -7,24 +7,58 @@
     <Window.Resources>
         <!-- Tuile d'application -->
         <DataTemplate x:Key="AppTile">
-            <Button Style="{StaticResource Flat}" Width="118" Height="118" Margin="3" Click="App_Click" ToolTip="{Binding Name}">
+            <Button Style="{StaticResource Flat}" Width="132" Height="132" Margin="4" Click="App_Click" ToolTip="{Binding Name}">
                 <Button.ContextMenu>
-                    <ContextMenu>
+                    <ContextMenu Opened="AppMenu_Opened">
                         <MenuItem Header="Ouvrir" Click="App_Click"/>
+                        <MenuItem Header="Ajouter à Mes applis" Click="AppHome_Click"/>
                         <MenuItem Header="Ranger dans les jeux" Click="AppToGame_Click"/>
                         <Separator/>
                         <MenuItem Header="Masquer" Click="AppHide_Click"/>
                     </ContextMenu>
                 </Button.ContextMenu>
                 <StackPanel>
-                    <Grid Width="52" Height="52">
+                    <Grid Width="58" Height="58">
                         <Border x:Name="fallback" CornerRadius="13" Background="#405B7CFA" Visibility="Collapsed">
-                            <TextBlock Text="{Binding Initial}" FontSize="22" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding Initial}" FontSize="24" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Grid>
-                    <TextBlock Text="{Binding Name}" Width="106" MaxHeight="34" Margin="0,9,0,0" FontSize="12.5"
+                    <TextBlock Text="{Binding Name}" Width="120" MaxHeight="38" Margin="0,10,0,0" FontSize="13.5"
+                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                    <Setter TargetName="fallback" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Grande tuile de « Mes applis » -->
+        <DataTemplate x:Key="HomeTile">
+            <Button Style="{StaticResource Flat}" Width="168" Height="164" Margin="10,8" Click="App_Click" ToolTip="{Binding Name}">
+                <Button.ContextMenu>
+                    <ContextMenu Opened="AppMenu_Opened">
+                        <MenuItem Header="Ouvrir" Click="App_Click"/>
+                        <MenuItem Header="Retirer de Mes applis" Click="AppHome_Click"/>
+                        <MenuItem Header="Ranger dans les jeux" Click="AppToGame_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Masquer" Click="AppHide_Click"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <StackPanel>
+                    <Grid Width="76" Height="76">
+                        <Border x:Name="fallback" CornerRadius="18" Background="#405B7CFA" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Initial}" FontSize="32" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.35"/></Image.Effect>
+                        </Image>
+                    </Grid>
+                    <TextBlock Text="{Binding Name}" Width="156" MaxHeight="42" Margin="0,14,0,0" FontSize="15"
                                TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Button>
@@ -37,7 +71,7 @@
 
         <!-- Tuile de jeu (cover) -->
         <DataTemplate x:Key="GameTile">
-            <Button Style="{StaticResource Flat}" Width="152" Height="258" Margin="4" Padding="0,8,0,0" Click="Game_Click" ToolTip="{Binding Name}">
+            <Button Style="{StaticResource Flat}" Width="184" Height="318" Margin="6" Padding="0,8,0,0" Click="Game_Click" ToolTip="{Binding Name}">
                 <Button.ContextMenu>
                     <ContextMenu Opened="GameMenu_Opened">
                         <MenuItem Header="Jouer" Click="Game_Click"/>
@@ -50,8 +84,8 @@
                         <MenuItem Header="Retirer ce jeu ajouté à la main" Click="GameRemove_Click" Visibility="Collapsed"/>
                     </ContextMenu>
                 </Button.ContextMenu>
-                <StackPanel Width="136" VerticalAlignment="Top">
-                    <Grid x:Name="art" Width="136" Height="204">
+                <StackPanel Width="168" VerticalAlignment="Top">
+                    <Grid x:Name="art" Width="168" Height="252">
                         <!-- Sans cover : dégradé + icône + nom -->
                         <Border CornerRadius="10">
                             <Border.Background>
@@ -72,16 +106,14 @@
                                 <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/>
                             </Border.Background>
                         </Border>
-                        <Border CornerRadius="6" Background="#B3000000" Padding="6,2" Margin="6"
-                                HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <TextBlock Text="{Binding PlatformLabel}" FontSize="10"/>
-                        </Border>
-                        <Border x:Name="notInstalled" CornerRadius="6" Background="#B3000000" Padding="6,2" Margin="6"
+                        <Border x:Name="notInstalled" CornerRadius="6" Background="#B3000000" Padding="7,3" Margin="7"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed">
-                            <TextBlock Text="&#xE896; Non installé" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI" FontSize="10"/>
+                            <TextBlock Text="&#xE896; Non installé" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI" FontSize="11"/>
                         </Border>
                     </Grid>
-                    <TextBlock Text="{Binding Name}" Margin="2,8,2,0" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                    <!-- Nom et plateforme sous la cover (rien ne cache le logo du jeu) -->
+                    <TextBlock Text="{Binding Name}" Margin="2,9,2,0" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding PlatformLabel}" Margin="2,2,2,0" FontSize="12" Foreground="{StaticResource TextDim}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Button>
             <DataTemplate.Triggers>
@@ -114,7 +146,8 @@
             </Rectangle.Fill>
         </Rectangle>
 
-        <Grid Margin="40,30,40,18">
+        <!-- Contenu : la marge du bas (sous la barre) est réglée dans le code -->
+        <Grid x:Name="Body" Margin="40,34,40,18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -123,60 +156,61 @@
 
             <!-- Horloge -->
             <StackPanel HorizontalAlignment="Center">
-                <TextBlock x:Name="ClockText" FontSize="92" FontWeight="Light" HorizontalAlignment="Center">
-                    <TextBlock.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.45"/></TextBlock.Effect>
+                <TextBlock x:Name="ClockText" FontSize="150" FontWeight="Light" HorizontalAlignment="Center">
+                    <TextBlock.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.45"/></TextBlock.Effect>
                 </TextBlock>
-                <TextBlock x:Name="DateText" FontSize="18" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" Margin="0,-6,0,0"/>
+                <TextBlock x:Name="DateText" FontSize="26" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" Margin="0,-14,0,0"/>
             </StackPanel>
 
-            <!-- Boutons en haut à droite -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                <Button Style="{StaticResource GlassButton}" Click="GameMenu_Click" Margin="0,0,8,0">
+            <!-- Boutons en haut à droite (dans la zone visible au centre de l'écran) -->
+            <StackPanel x:Name="TopButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button Style="{StaticResource GlassButton}" Click="GameMenu_Click" Margin="0,0,10,0" Padding="20,12">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center"/>
-                        <TextBlock Text="Menu jeux" Margin="9,0,0,0" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="19" VerticalAlignment="Center"/>
+                        <TextBlock Text="Menu jeux" Margin="10,0,0,0" FontSize="16" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource GlassButton}" Click="Settings_Click" Padding="12,9" ToolTip="Paramètres de MonBureau">
-                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16"/>
+                <Button Style="{StaticResource GlassButton}" Click="Settings_Click" Padding="14,12" ToolTip="Paramètres de MonBureau">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="19"/>
                 </Button>
             </StackPanel>
 
             <!-- Recherche -->
-            <Border Grid.Row="1" Width="560" Height="46" Margin="0,20,0,0" CornerRadius="23"
+            <Border Grid.Row="1" Width="760" Height="58" Margin="0,22,0,0" CornerRadius="29"
                     Background="{StaticResource Glass}" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1">
-                <Grid Margin="18,0">
+                <Grid Margin="22,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Foreground="{StaticResource TextDim}"/>
-                    <TextBlock x:Name="SearchHint" Grid.Column="1" Margin="12,0,0,0" Text="Rechercher une appli ou un jeu…"
-                               Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                    <TextBox x:Name="SearchBox" Grid.Column="1" Margin="12,0,0,0" Style="{StaticResource SearchBox}"
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="18" VerticalAlignment="Center" Foreground="{StaticResource TextDim}"/>
+                    <TextBlock x:Name="SearchHint" Grid.Column="1" Margin="14,0,0,0" Text="Rechercher une appli ou un jeu…"
+                               Foreground="{StaticResource TextDim}" FontSize="18" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBox x:Name="SearchBox" Grid.Column="1" Margin="14,0,0,0" Style="{StaticResource SearchBox}" FontSize="18"
                              TextChanged="Search_TextChanged" PreviewKeyDown="Search_KeyDown"/>
                 </Grid>
             </Border>
 
-            <!-- Panneau principal -->
-            <Border Grid.Row="2" Margin="0,26,0,0" MaxWidth="1420" CornerRadius="22" Padding="22,18,14,14"
+            <!-- Panneau principal : il prend la hauteur de son contenu -->
+            <Border x:Name="MainPanel" Grid.Row="2" Margin="0,30,0,0" MaxWidth="1780" VerticalAlignment="Top" CornerRadius="26" Padding="26,22,16,18"
                     Background="#33101218" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Top" Margin="0,0,8,14">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,10,18">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Background="#40000000" CornerRadius="21" Padding="4" VerticalAlignment="Center">
+                        <Border Background="#40000000" CornerRadius="24" Padding="4" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="TabApps" Style="{StaticResource Segment}" GroupName="tab" Content="Applications" Checked="Tab_Checked"/>
+                                <RadioButton x:Name="TabApps" Style="{StaticResource Segment}" GroupName="tab" Content="Mes applis" Checked="Tab_Checked"/>
                                 <RadioButton x:Name="TabGames" Style="{StaticResource Segment}" GroupName="tab" Content="Jeux" Checked="Tab_Checked"/>
+                                <RadioButton x:Name="TabAll" Style="{StaticResource Segment}" GroupName="tab" Content="Toutes les applis" Checked="Tab_Checked"/>
                             </StackPanel>
                         </Border>
 
                         <!-- Tri des applis -->
                         <StackPanel x:Name="AppControls" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="name" Content="Nom" Checked="AppSort_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="recent" Content="Récent" Checked="AppSort_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="used" Content="Plus utilisé" Checked="AppSort_Checked"/>
@@ -187,20 +221,22 @@
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="all" Content="Tous" Checked="GameFilter_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="installed" Content="Installés" Checked="GameFilter_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="unofficial" Content="Moddés &amp; non officiels" Checked="GameFilter_Checked"/>
-                            <Border Width="1" Height="20" Background="#33FFFFFF" Margin="6,0,12,0"/>
-                            <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Border Width="1" Height="22" Background="#33FFFFFF" Margin="6,0,12,0"/>
+                            <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="recent" Content="Récent" Checked="GameSort_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="name" Content="A → Z" Checked="GameSort_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="playtime" Content="Temps de jeu" Checked="GameSort_Checked"/>
                             <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="platform" Content="Plateforme" Checked="GameSort_Checked"/>
-                            <Button Style="{StaticResource GlassButton}" Padding="14,6" Margin="8,0,0,0" Click="AddGame_Click">
-                                <TextBlock Text="+ Ajouter un jeu" FontSize="13"/>
+                            <Button Style="{StaticResource GlassButton}" Padding="16,8" Margin="8,0,0,0" Click="AddGame_Click">
+                                <TextBlock Text="+ Ajouter un jeu" FontSize="15"/>
                             </Button>
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="12" Foreground="{StaticResource TextDim}"
+                    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="13" Foreground="{StaticResource TextDim}"
                                Margin="4,8,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="HomeHint" DockPanel.Dock="Bottom" FontSize="13" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center"
+                               Margin="0,10,0,0" Text="Clic droit sur une appli de « Toutes les applis » pour l'ajouter ici."/>
 
                     <Grid>
                         <ScrollViewer x:Name="AppsScroll" VerticalScrollBarVisibility="Auto">
@@ -209,7 +245,7 @@
                         <ScrollViewer x:Name="GamesScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                             <ItemsControl x:Name="GamesList" ItemTemplate="{StaticResource GameTile}" ItemsPanel="{StaticResource Wrap}"/>
                         </ScrollViewer>
-                        <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15"
+                        <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Margin="0,40"
                                    Foreground="{StaticResource TextDim}" Text="Chargement…"/>
                     </Grid>
                 </DockPanel>

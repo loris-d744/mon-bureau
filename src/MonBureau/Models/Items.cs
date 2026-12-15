@@ -30,6 +30,9 @@ public sealed class AppItem : Observable
     public string? SourceGameId { get; init; }
     public string HideId => SourceGameId ?? Id;
 
+    /// <summary>Affichée dans « Mes applis ».</summary>
+    public bool IsHome { get; set; }
+
     private ImageSource? _icon;
     public ImageSource? Icon { get => _icon; set => Set(ref _icon, value); }
 

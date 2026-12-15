@@ -18,7 +18,7 @@ public partial class GameMenuWindow : Window
     private Settings S => App.Current.Settings;
 
     // Taille des covers dans le carrousel
-    private const double W = 186, H = 279, SelW = 232, SelH = 348, Gap = 22;
+    private const double W = 220, H = 330, SelW = 280, SelH = 420, Gap = 26;
     private static readonly Duration Anim = TimeSpan.FromMilliseconds(260);
     private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
@@ -33,7 +33,9 @@ public partial class GameMenuWindow : Window
     private readonly List<Grid> _cells = new();
     private List<string> _filterTags = new();
     private int _sel;
-    private Image _front;
+    private Grid _front;
+    /// <summary>Marge gauche/droite : le contenu reste dans la zone centrale de l'écran.</summary>
+    private double _left = 64;
     private GameItem? _shown;
 
     private readonly DispatcherTimer _pad = new() { Interval = TimeSpan.FromMilliseconds(30) };
@@ -61,6 +63,10 @@ public partial class GameMenuWindow : Window
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
         Height = SystemParameters.PrimaryScreenHeight;
+        _left = Math.Max(64, SafeArea.Side(48));
+        TopBar.Margin = new Thickness(_left, 0, _left, 0);
+        InfoPanel.Margin = new Thickness(_left, 10, 0, 10);
+        Hints.Margin = new Thickness(0, 12, _left, 0);
         ClockText.Text = DateTime.Now.ToString("HH:mm");
         Show();
         Activate();
@@ -153,7 +159,7 @@ public partial class GameMenuWindow : Window
             var content = new ContentControl { Content = _list[i], ContentTemplate = template };
             var ring = new Border
             {
-                CornerRadius = new CornerRadius(15), BorderBrush = Brushes.White, BorderThickness = new Thickness(3),
+                CornerRadius = new CornerRadius(16), BorderBrush = Brushes.White, BorderThickness = new Thickness(3.5),
                 Margin = new Thickness(-7), Opacity = 0, IsHitTestVisible = false,
             };
             var cell = new Grid { Cursor = Cursors.Hand, Background = Brushes.Transparent };
@@ -197,7 +203,7 @@ public partial class GameMenuWindow : Window
             Apply(c, OpacityProperty, opacity, near);
             Apply(ring, OpacityProperty, sel ? 1.0 : 0.0, near);
         }
-        Apply(TrackShift, TranslateTransform.XProperty, _cells.Count > 0 ? -XOf(_sel) : 0, animate);
+        Apply(TrackShift, TranslateTransform.XProperty, _cells.Count > 0 ? _left - XOf(_sel) : _left, animate);
     }
 
     private static void Apply(Animatable target, DependencyProperty p, double value, bool animate)
@@ -281,24 +287,40 @@ public partial class GameMenuWindow : Window
         MetaPanel.Children.Add(new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(strong ? (byte)0xE6 : (byte)0x33, 255, 255, 255)),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(11, 5, 11, 5),
-            Margin = new Thickness(0, 0, 8, 6),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 6, 14, 6),
+            Margin = new Thickness(0, 0, 10, 8),
             Child = new TextBlock
             {
-                Text = text, FontSize = 13.5,
+                Text = text, FontSize = 16.5,
                 Foreground = strong ? Brushes.Black : Brushes.White,
                 FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
             },
         });
     }
 
+    private object? _frontKey;
+
     private void SetBackground(ImageSource? img, bool blur)
     {
-        if (_front.Source == img && (_front.Effect != null) == blur) return;
+        var key = (img, blur);
+        if (Equals(_frontKey, key)) return;
+        _frontKey = key;
         var back = _front == BgA ? BgB : BgA;
-        back.Source = img;
-        back.Effect = blur ? new BlurEffect { Radius = 60, KernelType = KernelType.Gaussian } : null;
+        var (fill, fg) = back == BgA ? (BgAFill, BgAFg) : (BgBFill, BgBFg);
+        fill.Source = img;
+        fill.Effect = new BlurEffect { Radius = blur ? 60 : 90, KernelType = KernelType.Gaussian };
+        fill.Opacity = blur ? 1 : 0.7;
+        fg.Source = blur ? null : img;
+        if (!blur && img != null)
+        {
+            // L'image nette occupe toute la largeur ; on limite le zoom au strict nécessaire.
+            double w = ActualWidth > 0 ? ActualWidth : SystemParameters.PrimaryScreenWidth;
+            double h = ActualHeight > 0 ? ActualHeight : SystemParameters.PrimaryScreenHeight;
+            double aspect = img.Width / Math.Max(1, img.Height);
+            fg.Width = w;
+            fg.Height = Math.Min(h, Math.Max(w / aspect, h * 0.8));
+        }
         back.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)));
         _front.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(380)));
         _front = back;

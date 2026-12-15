@@ -19,7 +19,7 @@ public sealed class CoverService
     private readonly string _dir = Path.Combine(Settings.CacheFolder, "images");
     private readonly string _searchFile = Path.Combine(Settings.CacheFolder, "steam-search.json");
     private readonly ConcurrentDictionary<string, int> _searchCache;
-    private readonly ConcurrentDictionary<string, Task> _coverTasks = new();
+    private readonly ConcurrentDictionary<string, Task<(ImageSource? img, bool isIcon)>> _coverTasks = new();
 
     public CoverService(HttpClient http)
     {
@@ -28,9 +28,16 @@ public sealed class CoverService
         _searchCache = LoadSearchCache();
     }
 
-    public Task EnsureCoverAsync(GameItem g) => _coverTasks.GetOrAdd(g.Id, _ => Task.Run(() => LoadCoverAsync(g)));
+    public async Task EnsureCoverAsync(GameItem g)
+    {
+        if (g.Cover != null) return;
+        // Le résultat est gardé par jeu : après un rechargement de la bibliothèque, les nouvelles
+        // fiches du même jeu reçoivent aussi la cover.
+        var (img, isIcon) = await _coverTasks.GetOrAdd(g.Id, _ => Task.Run(() => LoadCoverAsync(g)));
+        if (img != null && g.Cover == null) { g.IsIconCover = isIcon; g.Cover = img; }
+    }
 
-    private async Task LoadCoverAsync(GameItem g)
+    private async Task<(ImageSource? img, bool isIcon)> LoadCoverAsync(GameItem g)
     {
         try
         {
@@ -41,12 +48,39 @@ public sealed class CoverService
             if (img == null && g.SteamAppId > 0)
                 img = await GetImageAsync(g, "header", null,
                     $"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{g.SteamAppId}/header.jpg", 460);
-            if (img != null) { g.IsIconCover = false; g.Cover = img; return; }
+            if (img is BitmapSource bmp && bmp.PixelWidth > bmp.PixelHeight)
+                img = App.Current.Dispatcher.Invoke(() => Portrait(bmp)); // image en largeur : on ne coupe pas le logo
+            if (img != null) return (img, false);
             g.Icon ??= g.LaunchTarget != null && g.LaunchTarget.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 ? Native.ShellIcons.FromFile(g.LaunchTarget) : null;
-            if (g.Icon != null) { g.IsIconCover = true; g.Cover = g.Icon; }
+            return (g.Icon, g.Icon != null);
         }
-        catch { }
+        catch { return (null, false); }
+    }
+
+    /// <summary>
+    /// Transforme une image en largeur (bannière Steam, visuel Epic…) en cover portrait 2:3 :
+    /// l'image entière au centre, sur un fond flou fait à partir d'elle-même.
+    /// </summary>
+    private static ImageSource Portrait(BitmapSource src)
+    {
+        const double w = 360, h = 540;
+        double aspect = (double)src.PixelWidth / src.PixelHeight;
+        var tiny = new TransformedBitmap(src, new ScaleTransform(24.0 / src.PixelWidth, 24.0 / src.PixelWidth));
+        var dv = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.Linear);
+        using (var dc = dv.RenderOpen())
+        {
+            double bw = h * aspect;
+            dc.DrawImage(tiny, new System.Windows.Rect((w - bw) / 2, 0, bw, h));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), null, new System.Windows.Rect(0, 0, w, h));
+            double fh = w / aspect;
+            dc.DrawImage(src, new System.Windows.Rect(0, (h - fh) / 2, w, fh));
+        }
+        var rtb = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        rtb.Freeze();
+        return rtb;
     }
 
     /// <summary>Image de fond + logo, chargés seulement quand le jeu est sélectionné dans le menu.</summary>

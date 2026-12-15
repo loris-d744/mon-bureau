@@ -39,6 +39,10 @@ public sealed class Settings
 
     public Dictionary<string, UsageInfo> Usage { get; set; } = new();
 
+    /// <summary>Applis ajoutées à « Mes applis » par l'utilisateur, et celles qu'il en a retirées.</summary>
+    public HashSet<string> HomeApps { get; set; } = new();
+    public HashSet<string> HomeRemoved { get; set; } = new();
+
     /// <summary>Jeux ajoutés à la main (dossier + exe).</summary>
     public List<ManualGame> ManualGames { get; set; } = new();
     /// <summary>Noms et covers choisis par l'utilisateur, par identifiant de jeu.</summary>

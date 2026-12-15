@@ -95,7 +95,7 @@ public partial class App : Application
             w.UpdateLayout();
             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
             var el = (FrameworkElement)w.Content;
-            int pw = (int)(el.ActualWidth * dpi.DpiScaleX), ph = (int)(el.ActualHeight * dpi.DpiScaleY);
+            int pw = (int)(w.ActualWidth * dpi.DpiScaleX), ph = (int)(w.ActualHeight * dpi.DpiScaleY);
             if (pw <= 0 || ph <= 0) { log.AppendLine($"{name}: taille nulle"); return; }
             var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
             rtb.Render(el);
@@ -114,7 +114,12 @@ public partial class App : Application
             log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
             log.AppendLine($"Barre : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}");
             log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");
-            Snap(_desktop, "1-bureau-applis");
+            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabApps")).IsChecked = true;
+            await Task.Delay(1000);
+            Snap(_desktop, "1-bureau-mesapplis");
+            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabAll")).IsChecked = true;
+            await Task.Delay(1000);
+            Snap(_desktop, "1b-toutes-applis");
             Snap(_bar, "0-barre");
             ((System.Windows.Controls.RadioButton)_desktop.FindName("TabGames")).IsChecked = true;
             await Task.Delay(1500);
