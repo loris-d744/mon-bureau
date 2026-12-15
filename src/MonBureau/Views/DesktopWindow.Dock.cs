@@ -60,10 +60,13 @@ public partial class DesktopWindow
         int id = ++_expandId;
         if (_editing) StopEditing();
 
+        App.Current.Bar?.Reveal(instant: true);
         // Départ : la forme et la place exactes du dock
         var dock = DockRectHere();
         Shell.Margin = new Thickness(0, 0, 0, Math.Max(0, Root.ActualHeight - dock.Bottom));
         SetShellSize(dock.Width, dock.Height, animate: false);
+        // Annule le fondu de la fermeture précédente (sinon il garde le panneau invisible)
+        Shell.BeginAnimation(OpacityProperty, null);
         Shell.Opacity = 1;
         Shell.Visibility = Visibility.Visible;
         App.Current.Bar?.SetDockVisible(false, 120);
@@ -134,6 +137,7 @@ public partial class DesktopWindow
             BringToFront(false);
             if (_overApps)
             {
+                WallpaperHost.BeginAnimation(OpacityProperty, null);
                 ShowWallpaperImage(_live != true);
                 Shade.BeginAnimation(OpacityProperty, null);
                 Shade.Opacity = 1;

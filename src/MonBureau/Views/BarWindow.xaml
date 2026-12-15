@@ -56,6 +56,27 @@
         </ItemsPanelTemplate>
     </Window.Resources>
 
+    <Grid x:Name="Root">
+    <!-- Petit dock en bas à gauche : corbeille et alimentation -->
+    <Grid x:Name="LeftDock" HorizontalAlignment="Left" VerticalAlignment="Bottom" Height="96" Margin="12,0,0,12">
+        <Border x:Name="LeftShadow" CornerRadius="30" Background="#C0000000">
+            <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="8" Opacity="0.42" Direction="270"/></Border.Effect>
+        </Border>
+        <local:Glass CornerRadius="30">
+            <StackPanel x:Name="LeftContent" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0"/>
+        </local:Glass>
+    </Grid>
+
+    <!-- Petit dock en bas à droite : icônes cachées, langue, réseau, son -->
+    <Grid x:Name="RightDock" HorizontalAlignment="Right" VerticalAlignment="Bottom" Height="96" Margin="0,0,12,12">
+        <Border x:Name="RightShadow" CornerRadius="30" Background="#C0000000">
+            <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="8" Opacity="0.42" Direction="270"/></Border.Effect>
+        </Border>
+        <local:Glass CornerRadius="30">
+            <StackPanel x:Name="RightContent" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0"/>
+        </local:Glass>
+    </Grid>
+
     <!-- Le dock « verre liquide » : épinglées | ouvertes | flèche (toujours tout à droite) -->
     <Grid x:Name="Shell" HorizontalAlignment="Center" VerticalAlignment="Bottom" Height="96" Width="460" Margin="0,0,0,12">
         <!-- Ombre du dock sur un calque à part (pas sur le dock : elle flouterait les icônes) -->
@@ -89,5 +110,6 @@
                 </Button>
             </StackPanel>
         </local:Glass>
+    </Grid>
     </Grid>
 </Window>

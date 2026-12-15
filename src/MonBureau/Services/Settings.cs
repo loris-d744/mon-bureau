@@ -63,6 +63,8 @@ public sealed class Settings
     public bool DockEdited { get; set; }
     /// <summary>Les widgets de départ (son, réseau, icônes cachées) ont déjà été posés une fois.</summary>
     public bool WidgetsSeeded { get; set; }
+    /// <summary>Les widgets Son et Icônes cachées sont passés dans le petit dock (retirés une fois du bureau).</summary>
+    public bool CornerDocks { get; set; }
 
     public List<WidgetConfig> Widgets { get; set; } = new();
 
@@ -159,6 +161,8 @@ public sealed class ThemeSettings
     public double DockIcon { get; set; } = 58;
     /// <summary>Grossissement des icônes du dock au survol (1 = aucun).</summary>
     public double Magnify { get; set; } = 1.18;
+    /// <summary>Le dock se cache et sort quand la souris touche le bas de l'écran (comme sur Mac).</summary>
+    public bool AutoHideDock { get; set; } = true;
 
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

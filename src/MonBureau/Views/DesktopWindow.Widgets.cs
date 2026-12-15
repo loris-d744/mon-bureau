@@ -35,7 +35,7 @@ public partial class DesktopWindow
         if (S.Widgets.Count > 0) return;
         double right = Bounds.Width - Math.Max(0, SafeArea.Side(40) - 24);
         double x = Math.Floor((right - 388) / 10) * 10, y = Bounds.Height;
-        foreach (var type in new[] { "tray", "network", "sound" })
+        foreach (var type in new[] { "network" })
         {
             y -= 184;
             S.Widgets.Add(new WidgetConfig { Type = type, Size = "m", X = x, Y = Math.Floor(y / 10) * 10 });
@@ -45,6 +45,12 @@ public partial class DesktopWindow
 
     private void LoadWidgets()
     {
+        // Le son et les icônes cachées sont maintenant dans le petit dock en bas à droite
+        if (!S.CornerDocks)
+        {
+            S.CornerDocks = true;
+            if (S.Widgets.RemoveAll(w => w.Type is "tray" or "sound") > 0) S.Save();
+        }
         SeedDefaultWidgets();
         foreach (var cfg in S.Widgets.ToList())
         {

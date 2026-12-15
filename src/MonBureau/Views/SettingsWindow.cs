@@ -187,6 +187,8 @@ public static class SettingsWindow
         panel.Children.Add(Chips("size", new[] { ("Petite", 48.0), ("Moyenne", 58.0), ("Grande", 68.0), ("Très grande", 76.0) }, t.DockIcon, v => { t.DockIcon = v; Preview(); }));
         panel.Children.Add(Ui.Label("Grossissement au survol"));
         panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Affichage du dock"));
+        panel.Children.Add(Chips("hide", new[] { ("Se cache, sort en bas de l'écran", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
 
         // --- Par défaut ---
         var reset = Ui.Button("Par défaut");

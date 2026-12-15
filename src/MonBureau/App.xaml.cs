@@ -27,6 +27,7 @@ public partial class App : Application
     private DesktopWindow? _desktop;
     private BarWindow? _bar;
     public BarWindow? Bar => _bar;
+    public bool PanelExpanded => _desktop?.IsExpanded == true;
     private GameMenuWindow? _gameMenu;
     private Mutex? _mutex;
     private EventWaitHandle? _quitEvent;
@@ -127,8 +128,28 @@ public partial class App : Application
             using var fs = File.Create(Path.Combine(dir, name + ".png"));
             enc.Save(fs);
         }
+        void SnapElement(FrameworkElement el, string name)
+        {
+            el.UpdateLayout();
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(el);
+            int pw = (int)(el.ActualWidth * dpi.DpiScaleX) + 60, ph = (int)(el.ActualHeight * dpi.DpiScaleY) + 60;
+            var host = new System.Windows.Media.DrawingVisual();
+            using (var dc = host.RenderOpen())
+            {
+                dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(70, 70, 75)), null, new Rect(0, 0, pw, ph));
+                dc.DrawRectangle(new System.Windows.Media.VisualBrush(el), null, new Rect(30, 30, el.ActualWidth, el.ActualHeight));
+            }
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb.Render(host);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+            using var fs = File.Create(Path.Combine(dir, name + ".png"));
+            enc.Save(fs);
+        }
         try
         {
+            _bar!.TestFreeze = true;
+            _bar.Reveal(instant: true);
             await Task.Delay(9000);
             var tray = Services.TaskbarService.Tray;
             log.AppendLine($"Barre Windows visible : {Native.NativeMethods.IsWindowVisible(tray)}");
@@ -143,6 +164,42 @@ public partial class App : Application
             Snap(_desktop, "1-accueil");
             try { _bar.TestHoverDock(); await Task.Delay(260); Snap(_bar, "1a-dock-survol"); log.AppendLine("Survol du dock : OK"); }
             catch (Exception ex) { log.AppendLine("Survol du dock : ERREUR " + ex.Message); }
+
+            // Petits docks (coins) et leurs volets
+            try
+            {
+                log.AppendLine("Petits docks : " + _bar.TestCornerState());
+                foreach (var k in new[] { "tray", "lang", "net", "sound" })
+                {
+                    var el = _bar.TestOpenFlyout(k);
+                    await Task.Delay(700);
+                    if (el != null) SnapElement(el, "1h-volet-" + k); else log.AppendLine($"Volet {k} : non ouvert");
+                    _bar.TestCloseFlyout();
+                    await Task.Delay(250);
+                }
+            }
+            catch (Exception ex) { log.AppendLine("Petits docks : ERREUR " + ex); }
+
+            // Dock masqué : il part quand la souris est loin, revient quand elle touche le bas de l'écran
+            try
+            {
+                log.AppendLine($"Masquage auto : {Views.BarWindow.AutoHide}, zone de travail {SystemParameters.WorkArea}");
+                Native.NativeMethods.GetCursorPos(out var old);
+                int sw = Native.NativeMethods.GetSystemMetrics(0), sh = Native.NativeMethods.GetSystemMetrics(1);
+                _bar.TestFreeze = false;
+                Native.NativeMethods.SetCursorPos(sw / 2, sh / 3);
+                await Task.Delay(1600);
+                log.AppendLine($"Souris au milieu : dock visible = {_bar.DockShown}");
+                Snap(_bar, "1i-dock-cache");
+                Native.NativeMethods.SetCursorPos(sw / 2 + 300, sh - 1);
+                await Task.Delay(700);
+                log.AppendLine($"Souris en bas de l'écran : dock visible = {_bar.DockShown}");
+                Snap(_bar, "1j-dock-ressorti");
+                Native.NativeMethods.SetCursorPos(old.X, old.Y);
+                _bar.TestFreeze = true;
+                _bar.Reveal(instant: true);
+            }
+            catch (Exception ex) { log.AppendLine("Masquage auto : ERREUR " + ex); }
             try
             {
                 ToggleSearch();
@@ -204,6 +261,15 @@ public partial class App : Application
             await Task.Delay(250);
             Snap(_desktop, "2d-repliage-en-cours");
             await Task.Delay(800);
+
+            // Deuxième ouverture : le panneau doit bien réapparaître (bug « écran juste flou »)
+            _desktop.Expand(focusSearch: false);
+            await Task.Delay(1200);
+            var shell = (UIElement)_desktop.FindName("Shell");
+            log.AppendLine($"Deuxième dépliage : panneau visible = {shell.IsVisible && shell.Opacity > 0.9} (opacité {shell.Opacity:0.00})");
+            Snap(_desktop, "2e-redepliage");
+            _desktop.Collapse();
+            await Task.Delay(1000);
             _desktop.TestRemoveWidgets(Settings.Widgets.Where(w => !before.Contains(w.Id)).Select(w => w.Id).ToList());
             OpenGameMenu();
             await Task.Delay(3000);

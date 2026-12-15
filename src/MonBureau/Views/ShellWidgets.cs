@@ -73,7 +73,8 @@ public sealed class SoundWidget : Widget
         if (r is var (v, m, n)) { _volume = v; _muted = m; _device = n; }
     }
 
-    private string VolumeGlyph => _muted || _volume <= 0.001 ? "" : _volume < 0.34 ? "" : _volume < 0.67 ? "" : "";
+    public string VolumeGlyph => _muted || _volume <= 0.001 ? "" : _volume < 0.34 ? "" : _volume < 0.67 ? "" : "";
+    public string Level => !_available ? "Aucune sortie audio" : _muted ? "Muet" : $"{Math.Round(_volume * 100)} %";
 
     private void Show()
     {
@@ -178,6 +179,11 @@ public sealed class NetworkWidget : Widget
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string _name = "…", _status = "", _glyph = "";
     private bool _online;
+
+    /// <summary>Icône de l'état de la connexion (Wi-Fi selon le signal, câble, hors ligne).</summary>
+    public string StateGlyph => _glyph;
+    public bool Online => _online;
+    public string Summary => $"{_name} — {_status}";
     private long _rx, _tx;
     private double _down, _up;
     private int _tick;

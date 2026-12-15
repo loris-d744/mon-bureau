@@ -27,7 +27,9 @@ public partial class BarWindow : Window
     public static double DockSlot => IconSize + 18;
     public static double DockHeight => IconSize + 38;
     /// <summary>Place réservée en bas de l'écran (les fenêtres agrandies s'arrêtent au-dessus).</summary>
-    public static double Reserve => DockHeight + DockBottom + 10;
+    public static double Reserve => AutoHide ? 0 : Band;
+    /// <summary>Hauteur de la bande du dock (sa fenêtre), qu'elle soit réservée ou non.</summary>
+    public static double Band => DockHeight + DockBottom + 10;
     /// <summary>Marge au-dessus du dock, dans la fenêtre, pour le grossissement et le rebond des icônes.</summary>
     private const double Headroom = 40;
 
@@ -49,6 +51,8 @@ public partial class BarWindow : Window
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
+        BuildCorners();
+        InitAutoHide();
         ApplyTheme();
         Theme.Changed += ApplyTheme;
         // La liste des applis vient d'arriver (ou a changé) : on reconnaît à nouveau chaque fenêtre
@@ -84,6 +88,7 @@ public partial class BarWindow : Window
         Resources["DockButtonHeight"] = IconSize + 26;
         Shell.Height = DockHeight;
         ShellShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
+        ApplyCornerTheme();
         // La place réservée en bas ne change que si la taille des icônes change (les fenêtres se replacent alors)
         if (_hwnd != IntPtr.Zero && Math.Abs(Reserve - _lastReserve) > 0.5) SetAppBarPos();
         _targetWidth = -1;
@@ -109,7 +114,7 @@ public partial class BarWindow : Window
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
         _lastReserve = Reserve;
         int reserve = (int)Math.Round(Reserve * scale);
-        int winH = (int)Math.Round((Reserve + Headroom) * scale);
+        int winH = (int)Math.Round((Band + Headroom) * scale);
         int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
         var abd = NewAbd();
         abd.uEdge = ABE_BOTTOM;
@@ -252,7 +257,7 @@ public partial class BarWindow : Window
     {
         int running = _running.Count(r => !_removing.Contains(r));
         double w = 24 + _pinned.Count * DockSlot + (running > 0 ? 17 + running * DockSlot : 0) + 17 + DockSlot;
-        return ActualWidth > 0 ? Math.Min(w, ActualWidth - 40) : w;
+        return ActualWidth > 0 ? Math.Min(w, ActualWidth - 2 * CornerReserve - 16) : w;
     }
 
     private void ResizeShell()

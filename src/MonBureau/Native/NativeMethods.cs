@@ -35,6 +35,7 @@ internal static class NativeMethods
     public struct CursorPoint { public int X, Y; }
 
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out CursorPoint p);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern uint GetDoubleClickTime();
 
     // ---------- Fenêtres ----------

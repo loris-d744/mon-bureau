@@ -1,0 +1,127 @@
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using MonBureau.Services;
+using static MonBureau.Native.NativeMethods;
+
+namespace MonBureau.Views;
+
+/// <summary>
+/// Dock masqué automatiquement, comme sur Mac : les fenêtres prennent tout l'écran,
+/// le dock (et les deux petits docks) descendent hors de l'écran et remontent
+/// quand la souris touche le bas de l'écran.
+/// </summary>
+public partial class BarWindow
+{
+    public static bool AutoHide => Theme.Current.AutoHideDock;
+
+    private readonly TranslateTransform _slide = new();
+    private readonly DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private bool _shown = true;
+    private DateTime _leftAt = DateTime.MaxValue;
+
+    /// <summary>Le dock vient d'apparaître (ou de partir) : utile au mode test.</summary>
+    public bool DockShown => _shown;
+
+    /// <summary>Mode test : le dock reste en place pour les captures.</summary>
+    public bool TestFreeze { get; set; }
+
+    private void InitAutoHide()
+    {
+        Root.RenderTransform = _slide;
+        _edgeTimer.Tick += (_, _) => WatchEdge();
+        _edgeTimer.Start();
+        // Au démarrage le dock reste un instant visible, puis se range
+        _leftAt = DateTime.Now.AddSeconds(1);
+    }
+
+    /// <summary>Hauteur à faire disparaître : le dock, sa marge et son ombre.</summary>
+    private double HiddenOffset => DockHeight + DockBottom + 30;
+
+    private void WatchEdge()
+    {
+        if (TestFreeze) return;
+        if (!AutoHide)
+        {
+            if (!_shown) Reveal();
+            return;
+        }
+        if (!GetCursorPos(out var c)) return;
+        int sh = GetSystemMetrics(SM_CYSCREEN);
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        // Le haut du dock à l'écran (en pixels), même quand il est rangé
+        double dockTop = sh - (DockHeight + DockBottom) * scale;
+
+        if (c.Y >= sh - 2)
+        {
+            _leftAt = DateTime.MaxValue;
+            if (!_shown) Reveal();
+            return;
+        }
+        if (!_shown) return;
+
+        // Le dock reste tant que la souris est dessus, qu'un menu est ouvert ou que le panneau est déplié
+        bool busy = App.Current.PanelExpanded || _flyout?.IsOpen == true || AnyMenuOpen() || Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsMouseOver;
+        if (busy || c.Y >= dockTop - 24 * scale)
+        {
+            _leftAt = DateTime.MaxValue;
+            return;
+        }
+        if (_leftAt == DateTime.MaxValue) _leftAt = DateTime.Now;
+        else if ((DateTime.Now - _leftAt).TotalMilliseconds > 450) Conceal();
+    }
+
+    private static System.Windows.Input.MouseDevice Mouse => System.Windows.Input.Mouse.PrimaryDevice;
+
+    /// <summary>Un menu (clic droit, alimentation…) ou un volet de MonBureau est ouvert.</summary>
+    private static bool AnyMenuOpen()
+    {
+        foreach (PresentationSource s in PresentationSource.CurrentSources)
+            if (s is HwndSource h && !h.IsDisposed && h.RootVisual?.GetType().Name == "PopupRoot" && IsWindowVisible(h.Handle)
+                && (h.RootVisual as FrameworkElement)?.ActualHeight > 0
+                && h.RootVisual is FrameworkElement root && root.Child() is not System.Windows.Controls.ToolTip)
+                return true;
+        return false;
+    }
+
+    /// <summary>Fait remonter le dock. <paramref name="instant"/> : sans animation (le panneau part de sa place).</summary>
+    public void Reveal(bool instant = false)
+    {
+        _shown = true;
+        _leftAt = DateTime.MaxValue;
+        if (instant) { _slide.BeginAnimation(TranslateTransform.YProperty, null); _slide.Y = 0; return; }
+        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+    }
+
+    public void Conceal()
+    {
+        if (!_shown) return;
+        _shown = false;
+        _leftAt = DateTime.MaxValue;
+        if (_flyout != null) _flyout.IsOpen = false;
+        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(HiddenOffset, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+        });
+    }
+}
+
+internal static class PopupRootExtensions
+{
+    /// <summary>Le premier enfant visuel (le contenu d'un menu ou d'une bulle d'aide).</summary>
+    public static DependencyObject? Child(this FrameworkElement root) =>
+        VisualTreeHelper.GetChildrenCount(root) > 0 ? FirstLeaf(VisualTreeHelper.GetChild(root, 0)) : null;
+
+    private static DependencyObject? FirstLeaf(DependencyObject d)
+    {
+        // Le PopupRoot contient un décor, puis le contrôle (ToolTip, ContextMenu ou notre volet)
+        for (int i = 0; i < 4 && d is not System.Windows.Controls.ToolTip && d is not System.Windows.Controls.ContextMenu && VisualTreeHelper.GetChildrenCount(d) > 0; i++)
+            d = VisualTreeHelper.GetChild(d, 0);
+        return d;
+    }
+}
