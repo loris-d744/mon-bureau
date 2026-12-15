@@ -224,11 +224,16 @@ public partial class BarWindow
         var p = new Popup
         {
             AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.Fade,
-            PlacementTarget = dock, Placement = PlacementMode.Top, Child = frame,
-            // Aligné sur le bord extérieur du petit dock, juste au-dessus
-            HorizontalOffset = dock == RightDock ? dock.ActualWidth * CornerScale - fw + pad : -pad,
-            VerticalOffset = pad - 10,
+            // Position calculée à l'écran : le petit dock est réduit, un décalage relatif serait réduit avec lui
+            Placement = PlacementMode.Absolute, Child = frame,
         };
+        // Aligné sur le bord extérieur du petit dock, 14 px au-dessus
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var tl = dock.PointToScreen(new Point(0, 0));
+        var br = dock.PointToScreen(new Point(dock.ActualWidth, dock.ActualHeight));
+        double left = tl.X / dpi.DpiScaleX, right = br.X / dpi.DpiScaleX, top = tl.Y / dpi.DpiScaleY;
+        p.HorizontalOffset = (dock == RightDock ? right - fw + 2 * pad : left);
+        p.VerticalOffset = top - frame.DesiredSize.Height + 2 * pad - 14;
         p.Closed += (_, _) =>
         {
             _closedKind = kind;
