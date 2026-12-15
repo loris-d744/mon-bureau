@@ -1,0 +1,210 @@
+﻿using System.Windows;
+using Microsoft.Win32;
+using MonBureau.Services;
+using MonBureau.Views;
+
+namespace MonBureau;
+
+public partial class App : Application
+{
+    public static new App Current => (App)Application.Current;
+
+    public Settings Settings { get; private set; } = null!;
+    public Library Library { get; private set; } = null!;
+    public TaskbarService Taskbar { get; private set; } = null!;
+
+    private DesktopWindow? _desktop;
+    private BarWindow? _bar;
+    private GameMenuWindow? _gameMenu;
+    private Mutex? _mutex;
+    private EventWaitHandle? _quitEvent;
+    private bool _quitting;
+
+    private const string QuitEventName = "MonBureau.Quitter";
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // --- Commandes de secours ---
+        if (e.Args.Contains("--restaurer-barre"))
+        {
+            TaskbarService.RestoreFromSettings(Settings.Load());
+            Shutdown();
+            return;
+        }
+        if (e.Args.Contains("--quitter"))
+        {
+            if (EventWaitHandle.TryOpenExisting(QuitEventName, out var ev)) ev.Set();
+            Shutdown();
+            return;
+        }
+
+        if (e.Args.Length >= 1 && e.Args[0] == "--diagnostic")
+        {
+            // Liste ce qui est détecté, sans toucher au bureau : MonBureau.exe --diagnostic rapport.txt
+            _ = RunDiagnosticAsync(e.Args.Length >= 2 ? e.Args[1] : Path.Combine(Settings.Folder, "diagnostic.txt"));
+            return;
+        }
+
+        _mutex = new Mutex(true, "MonBureau.Instance", out bool first);
+        if (!first)
+        {
+            Shutdown();
+            return;
+        }
+
+        Settings = Settings.Load();
+        Library = new Library(Settings);
+        Taskbar = new TaskbarService(Settings);
+
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            Log(ev.Exception);
+            ev.Handled = true; // le bureau ne doit jamais disparaître pour une erreur
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+        {
+            Log(ev.ExceptionObject as Exception);
+            try { Taskbar.Restore(); } catch { }
+        };
+        SessionEnding += (_, _) => Quit();
+
+        _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
+        ThreadPool.RegisterWaitForSingleObject(_quitEvent, (_, _) => Dispatcher.BeginInvoke(Quit), null, -1, true);
+
+        Taskbar.Hide();
+        _bar = new BarWindow();
+        _bar.Show();
+        _desktop = new DesktopWindow();
+        _desktop.Show();
+
+        _ = Library.LoadAsync();
+
+        int cap = Array.IndexOf(e.Args, "--capture");
+        if (cap >= 0 && cap + 1 < e.Args.Length) _ = RunCaptureAsync(e.Args[cap + 1]);
+    }
+
+    /// <summary>Mode test : photographie les fenêtres, note l'état de Windows, puis quitte proprement.</summary>
+    private async Task RunCaptureAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var log = new System.Text.StringBuilder();
+        void Snap(Window w, string name)
+        {
+            w.UpdateLayout();
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+            var el = (FrameworkElement)w.Content;
+            int pw = (int)(el.ActualWidth * dpi.DpiScaleX), ph = (int)(el.ActualHeight * dpi.DpiScaleY);
+            if (pw <= 0 || ph <= 0) { log.AppendLine($"{name}: taille nulle"); return; }
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb.Render(el);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+            using var fs = File.Create(Path.Combine(dir, name + ".png"));
+            enc.Save(fs);
+        }
+        try
+        {
+            await Task.Delay(9000);
+            var tray = Native.NativeMethods.FindWindow("Shell_TrayWnd", null);
+            log.AppendLine($"Barre Windows visible : {Native.NativeMethods.IsWindowVisible(tray)}");
+            log.AppendLine($"Zone de travail : {SystemParameters.WorkArea}");
+            log.AppendLine($"Écran : {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
+            log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
+            log.AppendLine($"Barre : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}");
+            log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");
+            Snap(_desktop, "1-bureau-applis");
+            Snap(_bar, "0-barre");
+            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabGames")).IsChecked = true;
+            await Task.Delay(1500);
+            Snap(_desktop, "2-bureau-jeux");
+            OpenGameMenu();
+            await Task.Delay(3000);
+            Snap(_gameMenu!, "3-menu-jeux");
+            _gameMenu!.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(_gameMenu)!, 0, System.Windows.Input.Key.Right) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+            await Task.Delay(2500);
+            Snap(_gameMenu!, "4-menu-jeux-suivant");
+            _gameMenu.HideMenu();
+        }
+        catch (Exception ex) { log.AppendLine("ERREUR : " + ex); }
+        File.WriteAllText(Path.Combine(dir, "etat.txt"), log.ToString());
+        Quit();
+        var trayAfter = Native.NativeMethods.FindWindow("Shell_TrayWnd", null);
+        File.AppendAllText(Path.Combine(dir, "etat.txt"), $"Barre Windows visible après fermeture : {Native.NativeMethods.IsWindowVisible(trayAfter)}\n");
+    }
+
+    private async Task RunDiagnosticAsync(string reportPath)
+    {
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            Settings = Settings.Load();
+            Library = new Library(Settings);
+            await Library.LoadAsync();
+            sb.AppendLine($"=== JEUX ({Library.Games.Count})");
+            foreach (var g in Library.SortGames(Library.Games, "platform"))
+                sb.AppendLine($"[{g.PlatformLabel}] {g.Name} | installé={g.Installed} | {g.LaunchTarget ?? g.InstallTarget} | dossier={g.InstallDir} | temps={g.PlaytimeMinutes} min");
+            sb.AppendLine();
+            sb.AppendLine($"=== APPLICATIONS ({Library.Apps.Count})");
+            foreach (var a in Library.SortApps(Library.Apps, "name"))
+                sb.AppendLine($"{a.Name} | {a.AppPath}");
+        }
+        catch (Exception ex) { sb.AppendLine("ERREUR : " + ex); }
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
+        File.WriteAllText(reportPath, sb.ToString());
+        Shutdown();
+    }
+
+    public void OpenGameMenu()
+    {
+        _gameMenu ??= new GameMenuWindow();
+        _gameMenu.ShowMenu();
+    }
+
+    public void OpenSettings()
+    {
+        SettingsWindow.Open();
+    }
+
+    public void RefreshWallpaper() => _desktop?.ReloadWallpaper();
+
+    public void ShowWindowsTaskbarAndQuit() => Quit();
+
+    public void Quit()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        try { Taskbar.Restore(); } catch (Exception ex) { Log(ex); }
+        try { _bar?.RemoveAppBar(); } catch (Exception ex) { Log(ex); }
+        try { _desktop?.AllowClose(); } catch { }
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (Taskbar?.Hidden == true) { try { Taskbar.Restore(); } catch { } }
+        _mutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    public static void SetStartWithWindows(bool on)
+    {
+        using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+        if (run == null) return;
+        if (on) run.SetValue("MonBureau", $"\"{Environment.ProcessPath}\"");
+        else run.DeleteValue("MonBureau", false);
+    }
+
+    public static void Log(Exception? ex)
+    {
+        if (ex == null) return;
+        try
+        {
+            Directory.CreateDirectory(Settings.Folder);
+            File.AppendAllText(Path.Combine(Settings.Folder, "erreurs.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+        }
+        catch { }
+    }
+}

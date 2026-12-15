@@ -1,0 +1,109 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MonBureau.Services;
+
+public sealed class ManualGame
+{
+    public string Id { get; set; } = "manual:" + Guid.NewGuid().ToString("N")[..12];
+    public string Name { get; set; } = "";
+    public string Exe { get; set; } = "";
+    public string? Arguments { get; set; }
+    public string? Folder { get; set; }
+    /// <summary>"nonofficiel" ou "autre".</summary>
+    public string Category { get; set; } = "nonofficiel";
+}
+
+public sealed class UsageInfo
+{
+    public int Count { get; set; }
+    public DateTime Last { get; set; }
+}
+
+/// <summary>Réglages de l'utilisateur, enregistrés dans %APPDATA%\MonBureau\settings.json (jamais dans le repo).</summary>
+public sealed class Settings
+{
+    public string? SteamApiKey { get; set; }
+    public string? SteamId64 { get; set; }
+
+    /// <summary>Image de fond du bureau ; null = fond d'écran Windows.</summary>
+    public string? WallpaperPath { get; set; }
+
+    public bool StartWithWindows { get; set; }
+
+    public HashSet<string> Hidden { get; set; } = new();
+    /// <summary>Applis que l'utilisateur a classées comme jeux.</summary>
+    public HashSet<string> ForcedGames { get; set; } = new();
+    /// <summary>Jeux que l'utilisateur a renvoyés dans les applis (détection erronée).</summary>
+    public HashSet<string> ForcedApps { get; set; } = new();
+
+    public Dictionary<string, UsageInfo> Usage { get; set; } = new();
+
+    /// <summary>Jeux ajoutés à la main (dossier + exe).</summary>
+    public List<ManualGame> ManualGames { get; set; } = new();
+    /// <summary>Noms et covers choisis par l'utilisateur, par identifiant de jeu.</summary>
+    public Dictionary<string, string> CustomNames { get; set; } = new();
+    public Dictionary<string, string> CustomCovers { get; set; } = new();
+
+    public string DesktopTab { get; set; } = "apps";
+    public string AppSort { get; set; } = "name";
+    public string GameSort { get; set; } = "recent";
+    public string GameFilter { get; set; } = "all";
+    public string MenuFilter { get; set; } = "all";
+    public string MenuSort { get; set; } = "recent";
+
+    /// <summary>État d'origine de la barre des tâches Windows, pour la remettre comme avant.</summary>
+    public int? SavedTaskbarState { get; set; }
+
+    // ------------------------------------------------------------------
+
+    public static string Folder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonBureau");
+
+    public static string CacheFolder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MonBureau", "cache");
+
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new Settings();
+        }
+        catch { /* fichier abîmé : on repart de zéro */ }
+        return new Settings();
+    }
+
+    private readonly object _lock = new();
+
+    public void Save()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                var tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
+                File.Move(tmp, FilePath, true);
+            }
+            catch { /* on ne bloque jamais le bureau pour une sauvegarde */ }
+        }
+    }
+
+    public void RecordLaunch(string id)
+    {
+        if (!Usage.TryGetValue(id, out var u)) Usage[id] = u = new UsageInfo();
+        u.Count++;
+        u.Last = DateTime.Now;
+        Save();
+    }
+}
