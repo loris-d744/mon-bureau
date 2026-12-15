@@ -1,14 +1,17 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
+using MonBureau.Services;
 
 namespace MonBureau.Views;
 
 /// <summary>Paramètres de MonBureau.</summary>
 public static class SettingsWindow
 {
-    public static void Open()
+    /// <param name="show">false : la fenêtre est seulement construite (mode test).</param>
+    public static Window Open(bool show = true, bool customTab = false)
     {
         var app = App.Current;
         var s = app.Settings;
@@ -47,11 +50,19 @@ public static class SettingsWindow
         unhide.IsEnabled = s.Hidden.Count > 0;
         unhide.Click += (_, _) => { app.Library.UnhideAll(); unhide.IsEnabled = false; ((TextBlock)unhide.Content).Text = "Réafficher les éléments masqués (0)"; };
 
+        // --- Personnaliser : les réglages s'appliquent en direct ; « Fermer » sans enregistrer revient en arrière ---
+        var theme = s.Theme.Copy();
+        bool saved = false;
+        w.Closed += (_, _) => { if (!saved) Theme.Apply(s.Theme); };
+
         var save = Ui.Button("Enregistrer", primary: true);
         var cancel = Ui.Button("Fermer");
         cancel.Click += (_, _) => w.Close();
         save.Click += (_, _) =>
         {
+            saved = true;
+            s.Theme = theme.Copy();
+            Theme.Apply(s.Theme);
             bool steamChanged = (s.SteamApiKey ?? "") != key.Text.Trim() || (s.SteamId64 ?? "") != steamId.Text.Trim();
             s.SteamApiKey = string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
             s.SteamId64 = string.IsNullOrWhiteSpace(steamId.Text) ? null : steamId.Text.Trim();
@@ -64,8 +75,8 @@ public static class SettingsWindow
             w.Close();
         };
 
-        var panel = new StackPanel();
-        panel.Children.Add(Ui.Title("Paramètres"));
+        var general = new StackPanel();
+        var panel = general;
 
         panel.Children.Add(Ui.Label("Bibliothèque Steam complète (jeux non installés compris) — clé API Steam :"));
         panel.Children.Add(key);
@@ -82,8 +93,168 @@ public static class SettingsWindow
         panel.Children.Add(Ui.Label("Éléments masqués"));
         panel.Children.Add(unhide);
 
-        panel.Children.Add(Ui.Buttons(cancel, save));
-        w.Content = Ui.Frame(panel);
-        w.ShowDialog();
+        // --- Onglets ---
+        var host = new Border { Child = general };
+        Border? customHost = null;
+        var tabGeneral = new RadioButton { Style = chip, GroupName = "tab", Content = "Général", IsChecked = true };
+        var tabCustom = new RadioButton { Style = chip, GroupName = "tab", Content = "Personnaliser" };
+        tabGeneral.Checked += (_, _) => host.Child = general;
+        tabCustom.Checked += (_, _) =>
+        {
+            customHost ??= new Border { Child = Customize(w, () => theme, t => theme = t, () => customHost!) };
+            host.Child = customHost;
+        };
+
+        var root = new StackPanel();
+        root.Children.Add(Ui.Title("Paramètres"));
+        var tabs = Ui.Row(tabGeneral, tabCustom);
+        tabs.Margin = new Thickness(0, 0, 0, 6);
+        root.Children.Add(tabs);
+        root.Children.Add(host);
+        root.Children.Add(Ui.Buttons(cancel, save));
+        w.Content = Ui.Frame(root);
+        if (customTab) tabCustom.IsChecked = true;
+        if (show) w.ShowDialog();
+        return w;
+    }
+
+    // =================================================================== Personnaliser
+
+    private static readonly (string name, string hex)[] Presets =
+    {
+        ("Bleu", "#5B7CFA"), ("Indigo", "#7C6BFA"), ("Violet", "#B06BFA"), ("Rose", "#F25C9A"), ("Rouge", "#F2545B"),
+        ("Orange", "#F59E3B"), ("Jaune", "#E8C33A"), ("Vert", "#3FC27A"), ("Turquoise", "#2EC4C9"), ("Gris", "#9AA3B5"),
+    };
+
+    /// <summary>
+    /// L'onglet « Personnaliser ». Chaque réglage s'applique tout de suite à tout le bureau (aperçu en direct).
+    /// <paramref name="host"/> permet de reconstruire l'onglet après « Par défaut ».
+    /// </summary>
+    private static UIElement Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Func<Border> host)
+    {
+        var t = get();
+        var chip = (Style)Application.Current.Resources["Chip"];
+        var dim = Ui.B("#B3FFFFFF");
+        void Preview() => Theme.Apply(t);
+
+        var panel = new StackPanel();
+
+        // --- Couleur du thème ---
+        panel.Children.Add(Section("Couleur du thème"));
+        var colorName = new TextBlock { FontSize = 13, Foreground = dim, Margin = new Thickness(0, 0, 0, 8) };
+        var swatches = new WrapPanel();
+        void ShowName()
+        {
+            colorName.Text = t.Accent == "windows" ? "Couleur de Windows (suit tes réglages Windows)"
+                : Presets.FirstOrDefault(p => p.hex.Equals(t.Accent, StringComparison.OrdinalIgnoreCase)).name ?? $"Perso ({t.Accent})";
+        }
+        void Refresh()
+        {
+            swatches.Children.Clear();
+            foreach (var (name, hex) in Presets) swatches.Children.Add(Swatch(name, (Color)ColorConverter.ConvertFromString(hex), null, t.Accent.Equals(hex, StringComparison.OrdinalIgnoreCase), () => Pick(hex)));
+            swatches.Children.Add(Swatch("Couleur de Windows", Theme.WindowsAccent() ?? Theme.DefaultAccent, "", t.Accent == "windows", () => Pick("windows")));
+            bool custom = t.Accent != "windows" && !Presets.Any(p => p.hex.Equals(t.Accent, StringComparison.OrdinalIgnoreCase));
+            swatches.Children.Add(Swatch("Couleur perso…", custom ? Theme.AccentOf(t) : Color.FromArgb(0x30, 255, 255, 255), "", custom, AskCustom));
+            ShowName();
+        }
+        void Pick(string accent) { t.Accent = accent; Preview(); Refresh(); }
+        void AskCustom()
+        {
+            var answer = InputWindow.Ask(w, "Couleur perso", "Code couleur (par ex. #FF8800) :", Theme.Hex(Theme.AccentOf(t)));
+            if (answer == null) return;
+            var hex = answer.Trim();
+            if (!hex.StartsWith('#')) hex = "#" + hex;
+            try { var c = (Color)ColorConverter.ConvertFromString(hex); Pick(Theme.Hex(c)); }
+            catch { MessageBox.Show(w, "Ce code couleur n'est pas reconnu.\nExemple : #FF8800", "MonBureau"); }
+        }
+        Refresh();
+        panel.Children.Add(colorName);
+        panel.Children.Add(swatches);
+
+        // --- Verre liquide ---
+        panel.Children.Add(Section("Verre liquide"));
+        string Pct(double v) => $"{Math.Round(v * 100)} %";
+        panel.Children.Add(SliderRow("Transparence", 0, 1, t.Clarity, Pct, v => { t.Clarity = v; Preview(); }));
+        panel.Children.Add(SliderRow("Flou", 0, 60, t.Blur, v => $"{Math.Round(v)}", v => { t.Blur = v; Preview(); }));
+        panel.Children.Add(SliderRow("Teinte sombre", 0, 0.6, t.Darkness, Pct, v => { t.Darkness = v; Preview(); }));
+        panel.Children.Add(SliderRow("Couleur dans le verre", 0, 1, t.ColorTint, Pct, v => { t.ColorTint = v; Preview(); }));
+        panel.Children.Add(SliderRow("Reflets et liseré", 0, 1, t.Rim, Pct, v => { t.Rim = v; Preview(); }));
+        panel.Children.Add(SliderRow("Arrondi des coins", 0.4, 1.4, t.Roundness, Pct, v => { t.Roundness = v; Preview(); }));
+
+        // --- Dock ---
+        panel.Children.Add(Section("Dock"));
+        panel.Children.Add(Ui.Label("Taille des icônes"));
+        panel.Children.Add(Chips("size", new[] { ("Petite", 48.0), ("Moyenne", 58.0), ("Grande", 68.0), ("Très grande", 76.0) }, t.DockIcon, v => { t.DockIcon = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Grossissement au survol"));
+        panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
+
+        // --- Par défaut ---
+        var reset = Ui.Button("Par défaut");
+        reset.Margin = new Thickness(0, 16, 0, 0);
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Click += (_, _) =>
+        {
+            var fresh = new ThemeSettings();
+            set(fresh);
+            Theme.Apply(fresh);
+            host().Child = Customize(w, get, set, host);
+        };
+        panel.Children.Add(reset);
+        return panel;
+
+        // ------------------------------------------------------------ petits éléments
+
+        static TextBlock Section(string text) => new() { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) };
+
+        FrameworkElement SliderRow(string label, double min, double max, double value, Func<double, string> format, Action<double> onChange)
+        {
+            var name = new TextBlock { Text = label, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            var shown = new TextBlock { Text = format(value), FontSize = 13, Foreground = dim, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            var slider = new Slider { Style = (Style)Application.Current.Resources["ThemeSlider"], Minimum = min, Maximum = max, Value = value, Margin = new Thickness(12, 0, 12, 0) };
+            slider.ValueChanged += (_, e) => { shown.Text = format(e.NewValue); onChange(e.NewValue); };
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            Grid.SetColumn(slider, 1);
+            Grid.SetColumn(shown, 2);
+            row.Children.Add(name);
+            row.Children.Add(slider);
+            row.Children.Add(shown);
+            return row;
+        }
+
+        StackPanel Chips(string group, (string label, double value)[] choices, double current, Action<double> onPick)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (label, value) in choices)
+            {
+                var rb = new RadioButton { Style = chip, GroupName = group + w.GetHashCode(), Content = label, IsChecked = Math.Abs(value - current) < 0.01 };
+                rb.Checked += (_, _) => onPick(value);
+                row.Children.Add(rb);
+            }
+            return row;
+        }
+
+        static Button Swatch(string tip, Color color, string? glyph, bool selected, Action onClick)
+        {
+            var dot = new Border
+            {
+                Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = new SolidColorBrush(color),
+                Child = glyph == null ? null : new TextBlock
+                {
+                    Text = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 13, Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            var ring = new Border
+            {
+                Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Padding = new Thickness(3),
+                BorderThickness = new Thickness(2), BorderBrush = selected ? Brushes.White : Brushes.Transparent, Child = dot,
+            };
+            var b = new Button { Style = (Style)Application.Current.Resources["Flat"], Content = ring, ToolTip = tip, Margin = new Thickness(0, 0, 6, 6) };
+            b.Click += (_, _) => onClick();
+            return b;
+        }
     }
 }

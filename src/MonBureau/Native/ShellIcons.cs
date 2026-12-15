@@ -62,11 +62,21 @@ internal static class ShellIcons
     private const int SIIGBF_BIGGERSIZEOK = 0x1;
     private const int SIIGBF_ICONONLY = 0x4;
 
-    /// <summary>Icône d'un élément du dossier « Toutes les applis » (shell:AppsFolder).</summary>
-    public static ImageSource? FromAppsFolder(string appPath, int size = 96)
-        => FromParsingName(@"shell:AppsFolder\" + appPath, size);
+    /// <summary>
+    /// Taille gardée en mémoire. Windows fournit les icônes en 256 px ; on les réduit nous-mêmes
+    /// (moyenne de zone, sans flou) à 128 px : de quoi rester net au survol du dock, même sur un écran à 175 %.
+    /// </summary>
+    public const int KeepSize = 128;
 
-    public static ImageSource? FromParsingName(string parsingName, int size = 96)
+    /// <summary>Icône d'un élément du dossier « Toutes les applis » (shell:AppsFolder).</summary>
+    public static ImageSource? FromAppsFolder(string appPath)
+        => FromParsingName(@"shell:AppsFolder\" + appPath);
+
+    /// <summary>La plus grande icône (256 px), réduite proprement à <see cref="KeepSize"/>.</summary>
+    public static ImageSource? FromParsingName(string parsingName)
+        => Shrink(FromParsingName(parsingName, 256) as BitmapSource, KeepSize);
+
+    public static ImageSource? FromParsingName(string parsingName, int size)
     {
         try
         {
@@ -122,13 +132,24 @@ internal static class ShellIcons
     public static ImageSource? FromFile(string path)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-        var img = FromParsingName(path, 64);
+        var img = FromParsingName(path);
         if (img != null) return img;
         var info = new NativeMethods.SHFILEINFO();
         IntPtr res = NativeMethods.SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf(info), NativeMethods.SHGFI_ICON | NativeMethods.SHGFI_LARGEICON);
         if (res == IntPtr.Zero || info.hIcon == IntPtr.Zero) return null;
         try { return FromHIcon(info.hIcon); }
         finally { NativeMethods.DestroyIcon(info.hIcon); }
+    }
+
+    /// <summary>Réduit une icône carrée à <paramref name="size"/> px par moyenne de zone (net, sans crénelage).</summary>
+    public static ImageSource? Shrink(BitmapSource? src, int size)
+    {
+        if (src == null || src.PixelWidth <= size || src.PixelWidth != src.PixelHeight) return src;
+        var (px, w, _) = Services.IconScale.Pixels(src);
+        var small = Services.IconScale.Resize(px, w, size);
+        var bmp = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, small, size * 4);
+        bmp.Freeze();
+        return bmp;
     }
 
     public static ImageSource? FromHIcon(IntPtr hIcon)

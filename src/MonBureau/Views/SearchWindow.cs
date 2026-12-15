@@ -219,7 +219,7 @@ public sealed class SearchWindow : Window
             else
                 art.Children.Add(new Border
                 {
-                    CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Color.FromArgb(0x40, 0x5B, 0x7C, 0xFA)),
+                    CornerRadius = new CornerRadius(9), Background = (Brush)Application.Current.Resources["AccentSoft"],
                     Child = new TextBlock { Text = name[..1].ToUpperInvariant(), FontSize = 16, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
                 });
             var label = new TextBlock { Text = name, FontSize = 16, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -242,7 +242,7 @@ public sealed class SearchWindow : Window
     {
         for (int i = 0; i < _rows.Children.Count; i++)
             ((Border)_rows.Children[i]).Background = i == _selected
-                ? new SolidColorBrush(Color.FromArgb(0x33, 0x5B, 0x7C, 0xFA))
+                ? (Brush)Application.Current.Resources["AccentHover"]
                 : Brushes.Transparent;
     }
 

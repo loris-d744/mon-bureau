@@ -52,6 +52,12 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Length >= 2 && e.Args[0] == "--icones")
+        {
+            // Mesure la netteté des icônes, sans toucher au bureau : MonBureau.exe --icones dossier
+            _ = RunIconReportAsync(e.Args[1]);
+            return;
+        }
         if (e.Args.Length >= 1 && e.Args[0] == "--diagnostic")
         {
             // Liste ce qui est détecté, sans toucher au bureau : MonBureau.exe --diagnostic rapport.txt
@@ -69,6 +75,7 @@ public partial class App : Application
         Settings = Settings.Load();
         Library = new Library(Settings);
         Taskbar = new TaskbarService(Settings);
+        Services.Theme.Init(Settings.Theme);
 
         DispatcherUnhandledException += (_, ev) =>
         {
@@ -163,6 +170,27 @@ public partial class App : Application
             _desktop.TestStopEditing();
             await Task.Delay(800);
             Snap(_desktop, "1c-widgets");
+
+            // Onglet « Personnaliser » et un thème différent (remis comme avant juste après)
+            try
+            {
+                var sw = SettingsWindow.Open(show: false, customTab: true);
+                sw.Show();
+                await Task.Delay(600);
+                Snap(sw, "1d-personnaliser");
+                sw.Close();
+                var saved = Settings.Theme.Copy();
+                Services.Theme.Apply(new ThemeSettings { Accent = "#F59E3B", ColorTint = 0.5, Roundness = 0.6, DockIcon = 68, Clarity = 0.3, Darkness = 0.2 });
+                await Task.Delay(1200);
+                Snap(_bar, "1e-dock-theme");
+                Snap(_desktop, "1f-widgets-theme");
+                log.AppendLine($"Thème : dock {_bar.DockScreenRect()}, zone de travail {SystemParameters.WorkArea}");
+                Services.Theme.Apply(saved);
+                await Task.Delay(800);
+                log.AppendLine($"Thème remis : zone de travail {SystemParameters.WorkArea}");
+            }
+            catch (Exception ex) { log.AppendLine("Personnaliser : ERREUR " + ex); }
+
             ((System.Windows.Controls.RadioButton)_desktop.FindName("TabApps")).IsChecked = true;
             _desktop.Expand(focusSearch: false);
             await Task.Delay(170);
@@ -191,6 +219,49 @@ public partial class App : Application
         Quit();
         var trayAfter = Services.TaskbarService.Tray;
         File.AppendAllText(Path.Combine(dir, "etat.txt"), $"Barre Windows visible après fermeture : {Native.NativeMethods.IsWindowVisible(trayAfter)}\n");
+    }
+
+    /// <summary>Mode test : enregistre l'icône de chaque appli telle que MonBureau la garde (pour vérifier sa netteté).</summary>
+    private async Task RunIconReportAsync(string dir)
+    {
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            Settings = Settings.Load();
+            Library = new Library(Settings);
+            await Library.LoadAsync();
+            var dock = Library.Dock.Select(a => a.Id).ToHashSet();
+            var apps = Library.Apps.ToList();
+            var rows = await Task.Run(() =>
+            {
+                var list = new List<(string name, string path, int px, bool docked)>();
+                var t = new Thread(() =>
+                {
+                    foreach (var a in apps)
+                    {
+                        var img = Native.ShellIcons.FromAppsFolder(a.AppPath) as System.Windows.Media.Imaging.BitmapSource;
+                        list.Add((a.Name, a.AppPath, img?.PixelWidth ?? 0, dock.Contains(a.Id)));
+                        if (img == null) continue;
+                        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(img));
+                        var safe = string.Concat(a.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                        using var fs = File.Create(Path.Combine(dir, safe + ".png"));
+                        enc.Save(fs);
+                    }
+                });
+                t.SetApartmentState(ApartmentState.STA);
+                t.Start();
+                t.Join();
+                return list;
+            });
+            sb.AppendLine($"Sans icône : {rows.Count(r => r.px == 0)} / {rows.Count}");
+            foreach (var r in rows.OrderBy(r => r.px).ThenBy(r => r.name))
+                sb.AppendLine($"{(r.docked ? "[dock] " : "")}{r.name} | {r.px} px | {r.path}");
+        }
+        catch (Exception ex) { sb.AppendLine("ERREUR : " + ex); }
+        File.WriteAllText(Path.Combine(dir, "icones.txt"), sb.ToString());
+        Shutdown();
     }
 
     private async Task RunDiagnosticAsync(string reportPath)

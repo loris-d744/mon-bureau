@@ -21,9 +21,13 @@ namespace MonBureau.Views;
 /// </summary>
 public partial class BarWindow : Window
 {
-    public const double DockHeight = 96, DockSlot = 76, DockBottom = 12;
+    public const double DockBottom = 12;
+    /// <summary>Taille des icônes, choisie dans l'onglet « Personnaliser » (58 par défaut).</summary>
+    public static double IconSize => Math.Clamp(Theme.Current.DockIcon, 40, 80);
+    public static double DockSlot => IconSize + 18;
+    public static double DockHeight => IconSize + 38;
     /// <summary>Place réservée en bas de l'écran (les fenêtres agrandies s'arrêtent au-dessus).</summary>
-    public const double Reserve = DockHeight + DockBottom + 10;
+    public static double Reserve => DockHeight + DockBottom + 10;
     /// <summary>Marge au-dessus du dock, dans la fenêtre, pour le grossissement et le rebond des icônes.</summary>
     private const double Headroom = 40;
 
@@ -45,6 +49,8 @@ public partial class BarWindow : Window
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
+        ApplyTheme();
+        Theme.Changed += ApplyTheme;
         // La liste des applis vient d'arriver (ou a changé) : on reconnaît à nouveau chaque fenêtre
         Lib.Changed += () => Dispatcher.BeginInvoke(() => { _windowInfo.Clear(); RefreshDock(); });
         _timer.Tick += (_, _) => RefreshDock();
@@ -66,6 +72,24 @@ public partial class BarWindow : Window
         RegisterAppBar();
     }
 
+    // ------------------------------------------------------------ onglet « Personnaliser »
+
+    private double _lastReserve;
+
+    /// <summary>Taille des icônes et arrondi : le dock se redessine (et sa largeur suit, avec le ressort).</summary>
+    private void ApplyTheme()
+    {
+        Resources["DockIconSize"] = IconSize;
+        Resources["DockSlotSize"] = DockSlot;
+        Resources["DockButtonHeight"] = IconSize + 26;
+        Shell.Height = DockHeight;
+        ShellShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
+        // La place réservée en bas ne change que si la taille des icônes change (les fenêtres se replacent alors)
+        if (_hwnd != IntPtr.Zero && Math.Abs(Reserve - _lastReserve) > 0.5) SetAppBarPos();
+        _targetWidth = -1;
+        if (IsLoaded) ResizeShell();
+    }
+
     // ------------------------------------------------------------ AppBar
 
     private void RegisterAppBar()
@@ -83,6 +107,7 @@ public partial class BarWindow : Window
     private void SetAppBarPos()
     {
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        _lastReserve = Reserve;
         int reserve = (int)Math.Round(Reserve * scale);
         int winH = (int)Math.Round((Reserve + Headroom) * scale);
         int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
@@ -175,7 +200,10 @@ public partial class BarWindow : Window
                 entry = new DockEntry
                 {
                     Key = g.key, App = g.app, Name = g.app?.Name ?? AppNameOf(g.exe, g.wins[0].title),
-                    Icon = g.app?.Icon ?? WindowTracker.GetIcon(g.wins[0].h), IsNew = _ready,
+                    Icon = g.app?.Icon
+                        ?? (string.IsNullOrEmpty(g.aumid) ? null : Native.ShellIcons.FromAppsFolder(g.aumid)) // appli du Store : sa vraie icône
+                        ?? WindowTracker.GetIcon(g.wins[0].h),
+                    IsNew = _ready,
                 };
                 _running.Add(entry);
             }
@@ -269,7 +297,7 @@ public partial class BarWindow : Window
 
     private static DockEntry? EntryOf(object sender) => (sender as FrameworkElement)?.DataContext as DockEntry;
 
-    private void DockIcon_MouseEnter(object sender, MouseEventArgs e) => DockFx.Magnify(sender, 1.18);
+    private void DockIcon_MouseEnter(object sender, MouseEventArgs e) => DockFx.Magnify(sender, Theme.Current.Magnify);
     private void DockIcon_MouseLeave(object sender, MouseEventArgs e) => DockFx.Magnify(sender, 1.0);
 
     private void DockIcon_Click(object sender, RoutedEventArgs e)
@@ -421,7 +449,7 @@ public partial class BarWindow : Window
         var c = PinnedList.ItemContainerGenerator.ContainerFromIndex(0) as DependencyObject;
         var b = c == null ? null : DockFx.FindButton(c);
         if (b == null) throw new InvalidOperationException("Aucune icône dans le dock");
-        DockFx.Magnify(b, 1.18);
+        DockFx.Magnify(b, Math.Max(1.18, Theme.Current.Magnify));
         DockFx.Bounce(b);
     }
 }

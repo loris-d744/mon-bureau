@@ -45,6 +45,7 @@ public partial class DesktopWindow : Window
         RestoreChoices();
         InitDock();
         Deactivated += (_, _) => { if (_expanded && _onTop) Collapse(); };
+        Services.Theme.Changed += () => ShellShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
         InitWidgets();
         Lib.Changed += () => Dispatcher.BeginInvoke(Refresh);
         _ready = true;

@@ -14,7 +14,7 @@ public sealed class WidgetHost : Grid
 
     private readonly Glass _glass;
     private readonly Border _content;
-    private readonly Border _outline;
+    private readonly Border _outline, _shadow;
     private readonly Button _remove;
 
     public event Action<WidgetHost>? RemoveRequested;
@@ -22,10 +22,18 @@ public sealed class WidgetHost : Grid
     public WidgetHost(Widget widget)
     {
         Widget = widget;
-        Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Direction = 270, Opacity = 0.32 };
+        // Ombre sur un calque à part : posée sur le widget entier, elle flouterait son contenu
+        _shadow = new Border
+        {
+            CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)), IsHitTestVisible = false,
+            Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Direction = 270, Opacity = 0.32 },
+        };
+        Children.Add(_shadow);
         _content = new Border { Padding = new Thickness(18) };
         _glass = new Glass { CornerRadius = 26, Body = _content };
         Children.Add(_glass);
+        Loaded += (_, _) => { Services.Theme.Changed += OnTheme; OnTheme(); };
+        Unloaded += (_, _) => Services.Theme.Changed -= OnTheme;
 
         _outline = new Border
         {
@@ -70,6 +78,18 @@ public sealed class WidgetHost : Grid
     }
 
     /// <summary>Mode disposition : contour, bouton retirer, contenu non cliquable (on peut le saisir partout).</summary>
+    /// <summary>Arrondi choisi dans « Personnaliser » : l'ombre et le contour suivent le verre.</summary>
+    private void OnTheme()
+    {
+        _shadow.CornerRadius = _outline.CornerRadius = new CornerRadius(26 * Glass.Roundness);
+        // Nouvelle couleur du thème : le widget se redessine avec elle
+        var accent = Application.Current.Resources["Accent"];
+        if (_accent != null && !ReferenceEquals(accent, _accent)) Rebuild();
+        _accent = accent;
+    }
+
+    private object? _accent;
+
     public void SetEditing(bool editing)
     {
         _remove.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;

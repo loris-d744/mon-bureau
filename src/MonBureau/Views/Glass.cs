@@ -34,8 +34,26 @@ public class Glass : Grid
     private const double Bleed = 48; // le flou déborde pour ne pas assombrir les bords
     private readonly Rectangle _back;
     private readonly VisualBrush _brush;
-    private readonly Border _tint, _rim, _shine;
+    private readonly Border _dark, _tint, _rim, _shine;
     private UIElement? _body;
+
+    // ------------------------------------------------------------ réglages communs (onglet « Personnaliser »)
+
+    private static double _blur = 38, _frost = 1, _darkness, _colorTint, _rimStrength = 1, _roundness = 1;
+    private static Color _tintColor = Colors.White;
+    private static readonly List<WeakReference<Glass>> All = new();
+
+    /// <summary>Change l'aspect de tous les verres, tout de suite.</summary>
+    public static void Configure(double blur, double frost, double darkness, Color tint, double colorTint, double rim, double roundness)
+    {
+        (_blur, _frost, _darkness, _tintColor, _colorTint, _rimStrength, _roundness) = (blur, frost, darkness, tint, colorTint, rim, roundness);
+        All.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var w in All)
+            if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); }
+    }
+
+    /// <summary>Facteur d'arrondi choisi (1 = normal), pour les éléments qui accompagnent le verre (ombres…).</summary>
+    public static double Roundness => _roundness;
 
     public Glass()
     {
@@ -47,6 +65,7 @@ public class Glass : Grid
             Effect = new BlurEffect { Radius = 38, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance },
             IsHitTestVisible = false,
         };
+        _dark = new Border { IsHitTestVisible = false };
         _tint = new Border { IsHitTestVisible = false };
         _shine = new Border
         {
@@ -70,9 +89,11 @@ public class Glass : Grid
                 new Point(0, 0), new Point(1, 1)),
         };
         Children.Add(_back);
+        Children.Add(_dark);
         Children.Add(_tint);
         Children.Add(_shine);
         Children.Add(_rim);
+        All.Add(new WeakReference<Glass>(this));
         UpdateTint();
         UpdateShape();
         SizeChanged += (_, _) => { UpdateShape(); UpdateBackdrop(); };
@@ -87,27 +108,32 @@ public class Glass : Grid
         {
             if (_body != null) Children.Remove(_body);
             _body = value;
-            if (value != null) Children.Insert(3, value); // sous le liseré
+            if (value != null) Children.Insert(Children.IndexOf(_rim), value); // sous le liseré
         }
     }
 
     private void UpdateTint()
     {
-        byte top = (byte)Math.Clamp(0x2A * Tint, 0, 255), bottom = (byte)Math.Clamp(0x12 * Tint, 0, 255);
+        // Voile : blanc (verre dépoli), plus ou moins teinté de la couleur du thème
+        double strength = Tint * _frost;
+        double top = Math.Max(0x2A * strength, 0x78 * _colorTint), bottom = Math.Max(0x12 * strength, 0x50 * _colorTint);
+        double hue = Math.Min(1, _colorTint * 1.6); // la couleur prend vite le dessus sur le blanc
+        byte Mix(byte channel) => (byte)Math.Round(255 + (channel - 255) * hue);
+        Color veil(double alpha) => Color.FromArgb((byte)Math.Clamp(alpha, 0, 255), Mix(_tintColor.R), Mix(_tintColor.G), Mix(_tintColor.B));
         _tint.Background = new LinearGradientBrush(
-            new GradientStopCollection
-            {
-                new(Color.FromArgb(top, 255, 255, 255), 0),
-                new(Color.FromArgb(bottom, 255, 255, 255), 1),
-            },
+            new GradientStopCollection { new(veil(top), 0), new(veil(bottom), 1) },
             new Point(0, 0), new Point(0, 1));
+        _dark.Background = _darkness > 0 ? new SolidColorBrush(Color.FromArgb((byte)(_darkness * 255), 0, 0, 0)) : null;
+        if (_back.Effect is BlurEffect blur) blur.Radius = _blur;
+        _rim.Opacity = _shine.Opacity = _rimStrength;
     }
 
     private void UpdateShape()
     {
-        var r = new System.Windows.CornerRadius(CornerRadius);
-        _tint.CornerRadius = _rim.CornerRadius = _shine.CornerRadius = r;
-        Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), CornerRadius, CornerRadius);
+        double radius = CornerRadius * _roundness;
+        var r = new System.Windows.CornerRadius(radius);
+        _dark.CornerRadius = _tint.CornerRadius = _rim.CornerRadius = _shine.CornerRadius = r;
+        Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), radius, radius);
     }
 
     private Rect _lastView;

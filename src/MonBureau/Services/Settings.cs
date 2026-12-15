@@ -66,6 +66,9 @@ public sealed class Settings
 
     public List<WidgetConfig> Widgets { get; set; } = new();
 
+    /// <summary>Onglet « Personnaliser ».</summary>
+    public ThemeSettings Theme { get; set; } = new();
+
     /// <summary>Jeux ajoutés à la main (dossier + exe).</summary>
     public List<ManualGame> ManualGames { get; set; } = new();
     /// <summary>Noms et covers choisis par l'utilisateur, par identifiant de jeu.</summary>
@@ -133,4 +136,29 @@ public sealed class Settings
         u.Last = DateTime.Now;
         Save();
     }
+}
+
+/// <summary>Réglages de l'onglet « Personnaliser » : couleur du thème, verre liquide, dock.</summary>
+public sealed class ThemeSettings
+{
+    /// <summary>Couleur du thème en « #RRGGBB », ou « windows » pour suivre la couleur d'accent de Windows.</summary>
+    public string Accent { get; set; } = "#5B7CFA";
+    /// <summary>Flou du verre (0 à 60).</summary>
+    public double Blur { get; set; } = 38;
+    /// <summary>Transparence du verre (0 = très dépoli, 1 = clair).</summary>
+    public double Clarity { get; set; } = 0.67;
+    /// <summary>Teinte sombre posée sur le verre (0 à 0,6).</summary>
+    public double Darkness { get; set; }
+    /// <summary>Part de la couleur du thème dans le verre (0 à 1).</summary>
+    public double ColorTint { get; set; }
+    /// <summary>Force des reflets et du liseré lumineux (0 à 1).</summary>
+    public double Rim { get; set; } = 1;
+    /// <summary>Arrondi des coins (0,4 à 1,4 ; 1 = normal).</summary>
+    public double Roundness { get; set; } = 1;
+    /// <summary>Taille des icônes du dock, en pixels.</summary>
+    public double DockIcon { get; set; } = 58;
+    /// <summary>Grossissement des icônes du dock au survol (1 = aucun).</summary>
+    public double Magnify { get; set; } = 1.18;
+
+    public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

@@ -42,7 +42,7 @@ public static class AppScanner
     public static Task LoadIconsAsync(IEnumerable<AppItem> apps) => RunSta(() =>
     {
         foreach (var a in apps.ToList())
-            a.Icon ??= ShellIcons.FromAppsFolder(a.AppPath, 96);
+            a.Icon ??= ShellIcons.FromAppsFolder(a.AppPath);
         return true;
     });
 

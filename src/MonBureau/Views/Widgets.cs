@@ -66,7 +66,8 @@ public abstract class Widget
     // ------------------------------------------------------------ petits outils de mise en page
 
     protected static readonly Brush Dim = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255));
-    protected static readonly Brush Accent = (Brush)Application.Current.Resources["Accent"];
+    /// <summary>Couleur du thème actuelle (onglet « Personnaliser »).</summary>
+    protected static Brush Accent => (Brush)Application.Current.Resources["Accent"];
     protected static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     protected static TextBlock Text(string text, double size, FontWeight? weight = null, Brush? brush = null, double opacity = 1) => new()
