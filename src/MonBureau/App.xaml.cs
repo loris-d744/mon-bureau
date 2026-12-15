@@ -189,7 +189,7 @@ public partial class App : Application
                 _bar.TestFreeze = false;
                 Native.NativeMethods.SetCursorPos(sw / 2, sh / 3);
                 await Task.Delay(1600);
-                log.AppendLine($"Souris au milieu : dock visible = {_bar.DockShown}");
+                log.AppendLine($"Souris au milieu : dock visible = {_bar.DockShown} (appli en plein écran devant : {_bar.AppCoversScreen()})");
                 Snap(_bar, "1i-dock-cache");
                 Native.NativeMethods.SetCursorPos(sw / 2 + 300, sh - 1);
                 await Task.Delay(700);

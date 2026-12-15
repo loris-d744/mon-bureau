@@ -142,16 +142,24 @@ public class Glass : Grid
     private void UpdateBackdrop()
     {
         if (Backdrop == null || ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null || PresentationSource.FromVisual(Backdrop) == null) return;
-        Point p;
+        Point p, q;
         try
         {
-            p = SameWindow()
-                ? TransformToVisual(Backdrop).Transform(new Point(-Bleed, -Bleed))
+            // Les deux coins : le verre peut être agrandi ou réduit (petits docks à 75 %)
+            Point a = new(-Bleed, -Bleed), b = new(ActualWidth + Bleed, ActualHeight + Bleed);
+            if (SameWindow())
+            {
+                var t = TransformToVisual(Backdrop);
+                (p, q) = (t.Transform(a), t.Transform(b));
+            }
+            else
+            {
                 // Autre fenêtre (le dock) : on passe par la position à l'écran
-                : Backdrop.PointFromScreen(PointToScreen(new Point(-Bleed, -Bleed)));
+                (p, q) = (Backdrop.PointFromScreen(PointToScreen(a)), Backdrop.PointFromScreen(PointToScreen(b)));
+            }
         }
         catch { return; }
-        var view = new Rect(p, new Size(ActualWidth + 2 * Bleed, ActualHeight + 2 * Bleed));
+        var view = new Rect(p, q);
         if (view == _lastView) return;
         _lastView = view;
         if (_brush.Visual != Backdrop) _brush.Visual = Backdrop;

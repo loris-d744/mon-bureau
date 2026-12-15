@@ -124,8 +124,8 @@ public partial class BarWindow : Window
         SHAppBarMessage(ABM_SETPOS, ref abd);
         // La fenêtre est centrée (zone utile de l'écran ultra-large) et dépasse un peu vers le haut :
         // cette marge est transparente, donc les clics la traversent.
-        int winW = (int)Math.Round(SafeArea.Width * scale);
-        MoveWindow(_hwnd, (sw - winW) / 2, abd.rc.Bottom - winH, winW, winH, true);
+        // Toute la largeur : le dock reste centré, les petits docks peuvent aller plus loin sur les côtés
+        MoveWindow(_hwnd, 0, abd.rc.Bottom - winH, sw, winH, true);
     }
 
     public void RemoveAppBar()

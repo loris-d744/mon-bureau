@@ -40,7 +40,13 @@ public partial class BarWindow
     private DateTime _closedAt;
 
     /// <summary>Largeur prise par un petit dock et sa marge (le dock principal ne déborde pas dessus).</summary>
-    private double CornerReserve => Math.Max(LeftDock.ActualWidth, RightDock.ActualWidth) + 24;
+    /// <summary>Les petits docks sont 25 % plus petits que le dock principal.</summary>
+    private const double CornerScale = 0.75;
+
+    /// <summary>Écart entre le bord de l'écran et un petit dock : un peu en dehors de la zone centrale.</summary>
+    private static double CornerMargin => Math.Max(12, SafeArea.Side() - 140);
+
+    private double CornerReserve => Math.Max(LeftDock.ActualWidth, RightDock.ActualWidth) * CornerScale + CornerMargin + 12;
 
     private void BuildCorners()
     {
@@ -113,6 +119,8 @@ public partial class BarWindow
     private void ApplyCornerTheme()
     {
         foreach (var g in new[] { LeftDock, RightDock }) g.Height = DockHeight;
+        LeftDock.Margin = new Thickness(CornerMargin, 0, 0, DockBottom);
+        RightDock.Margin = new Thickness(0, 0, CornerMargin, DockBottom);
         LeftShadow.CornerRadius = RightShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
         foreach (var panel in new[] { LeftContent, RightContent })
             foreach (var b in panel.Children.OfType<Button>())
@@ -218,7 +226,7 @@ public partial class BarWindow
             AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.Fade,
             PlacementTarget = dock, Placement = PlacementMode.Top, Child = frame,
             // Aligné sur le bord extérieur du petit dock, juste au-dessus
-            HorizontalOffset = dock == RightDock ? dock.ActualWidth - fw + pad : -pad,
+            HorizontalOffset = dock == RightDock ? dock.ActualWidth * CornerScale - fw + pad : -pad,
             VerticalOffset = pad - 10,
         };
         p.Closed += (_, _) =>

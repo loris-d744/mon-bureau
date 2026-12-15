@@ -37,13 +37,38 @@ public partial class BarWindow
         _leftAt = DateTime.Now.AddSeconds(1);
     }
 
+    private int _coverTick;
+    private bool _covered;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+
+    /// <summary>
+    /// L'appli au premier plan est agrandie ou en plein écran. Sur l'écran d'accueil ou avec une fenêtre
+    /// de taille normale, le dock reste affiché.
+    /// </summary>
+    public bool AppCoversScreen()
+    {
+        var hwnd = GetForegroundWindow();
+        // Clic sur le dock ou le bureau : on regarde l'appli qui était devant juste avant
+        if (hwnd != IntPtr.Zero && GetWindowThreadProcessId(hwnd, out uint pid) != 0 && pid == Environment.ProcessId) hwnd = _lastForeground;
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+        // Seulement une vraie fenêtre d'appli (pas le fond d'écran, la barre Windows…)
+        if (!WindowTracker.Enumerate().Any(w => w.hwnd == hwnd)) return false;
+        if (IsZoomed(hwnd)) return true;
+        int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+        return GetWindowRect(hwnd, out var r) && r.Left <= 0 && r.Top <= 0 && r.Right >= sw && r.Bottom >= sh;
+    }
+
     /// <summary>Hauteur à faire disparaître : le dock, sa marge et son ombre.</summary>
     private double HiddenOffset => DockHeight + DockBottom + 30;
 
     private void WatchEdge()
     {
         if (TestFreeze) return;
-        if (!AutoHide)
+        // Le dock ne se cache que si l'appli au premier plan prend tout l'écran (agrandie ou plein écran)
+        if (_coverTick++ % 4 == 0) _covered = AppCoversScreen();
+        if (!AutoHide || !_covered)
         {
             if (!_shown) Reveal();
             return;
