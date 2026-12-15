@@ -97,6 +97,7 @@ public sealed class TaskbarService
     {
         SetState(settings.SavedTaskbarState ?? ABS_ALWAYSONTOP);
         foreach (var h in AllTaskbars()) ShowWindow(h, SW_SHOW);
+        LiveWallpaper.RestoreDesktopIcons(); // masquées pendant un fond animé
         settings.SavedTaskbarState = null;
         settings.Save();
     }

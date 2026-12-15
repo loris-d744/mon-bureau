@@ -61,6 +61,8 @@ public sealed class Settings
     public List<string>? DockApps { get; set; }
     /// <summary>Le dock a été modifié par l'utilisateur (sinon il suit la liste par défaut).</summary>
     public bool DockEdited { get; set; }
+    /// <summary>Les widgets de départ (son, réseau, icônes cachées) ont déjà été posés une fois.</summary>
+    public bool WidgetsSeeded { get; set; }
 
     public List<WidgetConfig> Widgets { get; set; } = new();
 

@@ -1,0 +1,348 @@
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using MonBureau.Models;
+using MonBureau.Services;
+using MsNotifyIcon = ManagedShell.WindowsTray.NotifyIcon;
+
+namespace MonBureau.Views;
+
+/// <summary>Petits outils partagés par les widgets qui remplacent le coin en bas à droite de Windows.</summary>
+internal static class ShellUi
+{
+    public static void Open(string uri)
+    {
+        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch (Exception ex) { App.Log(ex); }
+    }
+
+    /// <summary>Petit bouton « pilule » : icône et texte.</summary>
+    public static Button Pill(string glyph, string text, Action onClick, string? tip = null)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 12, 0) };
+        content.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0), Foreground = Brushes.White });
+        content.Children.Add(new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White });
+        var b = new Button
+        {
+            Style = (Style)Application.Current.Resources["Flat"], Height = 32, ToolTip = tip, Margin = new Thickness(0, 0, 8, 0),
+            Content = new Border { Height = 32, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255)), Child = content },
+        };
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    public static UIElement Docked(UIElement e, Dock dock)
+    {
+        DockPanel.SetDock(e, dock);
+        return e;
+    }
+}
+
+// =================================================================== Son
+
+/// <summary>Volume et sourdine de la sortie audio, comme le volet du son de Windows.</summary>
+public sealed class SoundWidget : Widget
+{
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private float _volume;
+    private bool _muted, _available;
+    private string _device = "";
+    private bool _dragging;
+
+    // Éléments mis à jour sur place (pas de reconstruction pendant qu'on glisse le curseur)
+    private TextBlock? _pct, _glyph, _name;
+    private Border? _fill, _knob;
+    private Grid? _track;
+
+    public SoundWidget(WidgetConfig c) : base(c)
+    {
+        Sample();
+        _timer.Tick += (_, _) => { if (!_dragging) { bool was = _available; Sample(); if (was != _available) Invalidate(); else Show(); } };
+        _timer.Start();
+    }
+
+    private void Sample()
+    {
+        var r = CoreAudio.Read();
+        _available = r != null;
+        if (r is var (v, m, n)) { _volume = v; _muted = m; _device = n; }
+    }
+
+    private string VolumeGlyph => _muted || _volume <= 0.001 ? "" : _volume < 0.34 ? "" : _volume < 0.67 ? "" : "";
+
+    private void Show()
+    {
+        if (_pct != null) _pct.Text = _muted ? "Muet" : $"{Math.Round(_volume * 100)} %";
+        if (_glyph != null) _glyph.Text = VolumeGlyph;
+        if (_name != null) _name.Text = _device;
+        if (_track != null && _fill != null && _knob != null && _track.ActualWidth > 0)
+        {
+            double w = _track.ActualWidth, x = (_muted ? 0 : _volume) * (w - 18);
+            _fill.Width = x + 9;
+            _knob.Margin = new Thickness(x, 0, 0, 0);
+            _fill.Opacity = _muted ? 0.35 : 1;
+        }
+    }
+
+    public override FrameworkElement Build()
+    {
+        if (!_available) return (FrameworkElement)Placeholder("", "Aucune sortie audio");
+
+        // Bouton sourdine
+        _glyph = Glyph(VolumeGlyph, 18);
+        var mute = new Button
+        {
+            Style = (Style)Application.Current.Resources["Flat"], Width = 42, Height = 42, ToolTip = "Couper / remettre le son",
+            Content = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)), Child = _glyph },
+        };
+        mute.Click += (_, _) => { _muted = !_muted; CoreAudio.SetMute(_muted); Show(); };
+
+        _pct = Text("", Size == "s" ? 30 : 28, FontWeights.Light);
+        _pct.VerticalAlignment = VerticalAlignment.Center;
+        _name = Text(_device, 13, brush: Dim);
+
+        // Curseur de volume maison : glisser, cliquer ou molette
+        _track = new Grid { Height = 30, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        _track.Children.Add(new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)) });
+        _fill = new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = Accent, HorizontalAlignment = HorizontalAlignment.Left };
+        _knob = new Border
+        {
+            Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = 0.4 },
+        };
+        _track.Children.Add(_fill);
+        _track.Children.Add(_knob);
+        _track.SizeChanged += (_, _) => Show();
+        _track.MouseLeftButtonDown += (s, e) => { _dragging = true; _track.CaptureMouse(); SetFrom(e); e.Handled = true; };
+        _track.MouseMove += (s, e) => { if (_dragging) SetFrom(e); };
+        _track.MouseLeftButtonUp += (s, e) => { _dragging = false; _track.ReleaseMouseCapture(); e.Handled = true; };
+        _track.MouseWheel += (s, e) => { _volume = Math.Clamp(_volume + (e.Delta > 0 ? 0.02f : -0.02f), 0, 1); _muted = false; CoreAudio.SetVolume(_volume); Show(); e.Handled = true; };
+
+        FrameworkElement root;
+        if (Size == "s")
+        {
+            var head = new DockPanel { LastChildFill = false };
+            head.Children.Add(ShellUi.Docked(mute, Dock.Left));
+            _pct.HorizontalAlignment = HorizontalAlignment.Right;
+            head.Children.Add(ShellUi.Docked(_pct, Dock.Right));
+            root = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { head, new Border { Height = 12 }, Text("Son", 15, FontWeights.SemiBold), _name, new Border { Height = 8 }, _track },
+            };
+        }
+        else
+        {
+            var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Children = { Text("Son", 15, FontWeights.SemiBold), _name } };
+            var head = new DockPanel();
+            head.Children.Add(ShellUi.Docked(mute, Dock.Left));
+            head.Children.Add(ShellUi.Docked(_pct, Dock.Right));
+            head.Children.Add(titles);
+            var buttons = new WrapPanel
+            {
+                Children =
+                {
+                    ShellUi.Pill("", "Sortie", () => ShellUi.Open("ms-settings:sound"), "Choisir la sortie audio"),
+                    ShellUi.Pill("", "Mixeur", () => ShellUi.Open("ms-settings:apps-volume"), "Volume de chaque appli"),
+                },
+            };
+            root = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { head, new Border { Height = 10 }, _track, new Border { Height = 10 }, buttons } };
+        }
+        Show();
+        return root;
+    }
+
+    private void SetFrom(MouseEventArgs e)
+    {
+        if (_track == null) return;
+        double w = Math.Max(1, _track.ActualWidth - 18);
+        _volume = (float)Math.Clamp((e.GetPosition(_track).X - 9) / w, 0, 1);
+        _muted = false;
+        CoreAudio.SetVolume(_volume);
+        Show();
+    }
+
+    public override void Dispose() => _timer.Stop();
+}
+
+// =================================================================== Réseau
+
+/// <summary>La connexion en cours (Wi-Fi ou câble), l'accès à Internet et le débit en direct.</summary>
+public sealed class NetworkWidget : Widget
+{
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private string _name = "…", _status = "", _glyph = "";
+    private bool _online;
+    private long _rx, _tx;
+    private double _down, _up;
+    private int _tick;
+    private TextBlock? _downText, _upText;
+
+    public NetworkWidget(WidgetConfig c) : base(c)
+    {
+        _ = ReadProfileAsync();
+        SampleSpeed();
+        _timer.Tick += (_, _) =>
+        {
+            SampleSpeed();
+            if (_downText != null) _downText.Text = Speed(_down);
+            if (_upText != null) _upText.Text = Speed(_up);
+            if (++_tick % 5 == 0) _ = ReadProfileAsync();
+        };
+        _timer.Start();
+    }
+
+    private async Task ReadProfileAsync()
+    {
+        var (name, status, glyph, online) = await Task.Run(() =>
+        {
+            try
+            {
+                var p = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+                if (p == null) return ("Pas de réseau", "Hors ligne", "", false);
+                var level = p.GetNetworkConnectivityLevel();
+                bool internet = level == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
+                string st = internet ? "Connecté à Internet" : "Connecté, sans Internet";
+                if (p.IsWlanConnectionProfile)
+                {
+                    byte bars = p.GetSignalBars() ?? 4;
+                    string g = bars <= 1 ? "" : bars == 2 ? "" : bars == 3 ? "" : "";
+                    return (p.WlanConnectionProfileDetails?.GetConnectedSsid() ?? p.ProfileName, st, g, internet);
+                }
+                return (p.ProfileName is { Length: > 0 } n ? n : "Ethernet", st + " · câble", "", internet);
+            }
+            catch { return ("Réseau", "État inconnu", "", false); }
+        });
+        bool changed = (name, status, glyph, online) != (_name, _status, _glyph, _online);
+        (_name, _status, _glyph, _online) = (name, status, glyph, online);
+        if (changed) Invalidate();
+    }
+
+    private void SampleSpeed()
+    {
+        long rx = 0, tx = 0;
+        try
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                var s = n.GetIPStatistics();
+                rx += s.BytesReceived;
+                tx += s.BytesSent;
+            }
+        }
+        catch { return; }
+        if (_rx != 0) { _down = Math.Max(0, rx - _rx); _up = Math.Max(0, tx - _tx); }
+        (_rx, _tx) = (rx, tx);
+    }
+
+    private static string Speed(double bytesPerSec) => bytesPerSec switch
+    {
+        >= 1_000_000 => $"{bytesPerSec / 1_000_000:0.0} Mo/s",
+        >= 1_000 => $"{bytesPerSec / 1_000:0} ko/s",
+        _ => $"{bytesPerSec:0} o/s",
+    };
+
+    public override FrameworkElement Build()
+    {
+        var icon = new Border
+        {
+            Width = 42, Height = 42, CornerRadius = new CornerRadius(21),
+            Background = _online ? Accent : new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)),
+            Child = Glyph(_glyph, 18),
+        };
+        _downText = Text(Speed(_down), 15, FontWeights.SemiBold);
+        _upText = Text(Speed(_up), 15, FontWeights.SemiBold);
+        FrameworkElement Rate(string glyph, TextBlock value) => new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 0),
+            Children = { new TextBlock { Text = glyph, FontFamily = Icons, FontSize = 13, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }, value },
+        };
+
+        if (Size == "s")
+        {
+            return new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new Grid { HorizontalAlignment = HorizontalAlignment.Left, Children = { icon } },
+                    new Border { Height = 10 },
+                    Text(_name, 15, FontWeights.SemiBold), Text(_status, 12, brush: Dim),
+                    new Border { Height = 8 },
+                    Rate("", _downText),
+                },
+            };
+        }
+        var head = new DockPanel();
+        head.Children.Add(ShellUi.Docked(icon, Dock.Left));
+        head.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Children = { Text(_name, 15, FontWeights.SemiBold), Text(_status, 13, brush: Dim) } });
+        var rates = new StackPanel { Orientation = Orientation.Horizontal, Children = { Rate("", _downText), Rate("", _upText) } };
+        var buttons = new WrapPanel
+        {
+            Children =
+            {
+                ShellUi.Pill("", "Wi-Fi", () => ShellUi.Open("ms-availablenetworks:"), "Choisir un réseau Wi-Fi"),
+                ShellUi.Pill("", "Réglages", () => ShellUi.Open("ms-settings:network"), "Paramètres réseau"),
+                ShellUi.Pill("", "Rapides", () => Native.NativeMethods.SendWinKey('A'), "Réglages rapides (Wi-Fi, Bluetooth, mode avion…)"),
+            },
+        };
+        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { head, new Border { Height = 12 }, rates, new Border { Height = 12 }, buttons } };
+    }
+
+    public override void Dispose() => _timer.Stop();
+}
+
+// =================================================================== Icônes cachées
+
+/// <summary>Les icônes de la zone de notification (Steam, Discord, iCUE…), avec leurs vrais menus.</summary>
+public sealed class TrayWidget : Widget
+{
+    public TrayWidget(WidgetConfig c) : base(c) => App.Current.Tray.Icons.CollectionChanged += OnIcons;
+
+    private void OnIcons(object? s, NotifyCollectionChangedEventArgs e) => Invalidate();
+
+    public override FrameworkElement Build()
+    {
+        var tray = App.Current.Tray;
+        if (tray.Icons.Count == 0)
+            return (FrameworkElement)Placeholder("", tray.Started ? "Aucune icône cachée" : "Zone de notification indisponible");
+
+        var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var icon in tray.Icons.ToList())
+        {
+            var cell = new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Background = Brushes.Transparent,
+                ToolTip = icon.Title, DataContext = icon,
+                Child = new Image { Source = icon.Icon, Width = 22, Height = 22, Stretch = Stretch.Uniform },
+            };
+            RenderOptions.SetBitmapScalingMode(cell.Child, BitmapScalingMode.HighQuality);
+            cell.MouseEnter += (s, e) =>
+            {
+                cell.Background = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255));
+                // L'appli place sa bulle ou son menu par rapport à l'icône
+                TrayHost.SetPlacement(icon, new Rect(cell.PointToScreen(new Point(0, 0)), cell.PointToScreen(new Point(cell.ActualWidth, cell.ActualHeight))));
+                TrayHost.MouseEnter(icon);
+            };
+            cell.MouseLeave += (s, e) => { cell.Background = Brushes.Transparent; TrayHost.MouseLeave(icon); };
+            cell.MouseMove += (s, e) => TrayHost.MouseMove(icon);
+            cell.MouseDown += (s, e) => { TrayHost.MouseDown(icon, e.ChangedButton); e.Handled = true; };
+            cell.MouseUp += (s, e) => { TrayHost.MouseUp(icon, e.ChangedButton); e.Handled = true; };
+            wrap.Children.Add(cell);
+        }
+        var title = Text("Icônes cachées", 14, FontWeights.SemiBold, Dim);
+        title.Margin = new Thickness(4, 0, 0, 6);
+        var panel = new DockPanel();
+        panel.Children.Add(ShellUi.Docked(title, Dock.Top));
+        panel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap });
+        return panel;
+    }
+
+    public override void Dispose() => App.Current.Tray.Icons.CollectionChanged -= OnIcons;
+}

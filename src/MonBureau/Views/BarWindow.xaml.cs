@@ -1,43 +1,60 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using MonBureau.Models;
 using MonBureau.Services;
 using static MonBureau.Native.NativeMethods;
 
 namespace MonBureau.Views;
 
-/// <summary>Notre barre des tâches : une « AppBar » Windows en bas de l'écran.</summary>
+/// <summary>
+/// Le dock, à la place de la barre des tâches : les applis épinglées, puis les applis ouvertes,
+/// puis la flèche qui déplie le panneau. C'est une « AppBar » Windows : les fenêtres agrandies
+/// s'arrêtent au-dessus.
+/// </summary>
 public partial class BarWindow : Window
 {
-    public const double BarHeight = 68;
+    public const double DockHeight = 96, DockSlot = 76, DockBottom = 12;
+    /// <summary>Place réservée en bas de l'écran (les fenêtres agrandies s'arrêtent au-dessus).</summary>
+    public const double Reserve = DockHeight + DockBottom + 10;
+    /// <summary>Marge au-dessus du dock, dans la fenêtre, pour le grossissement et le rebond des icônes.</summary>
+    private const double Headroom = 40;
 
-    private readonly ObservableCollection<OpenWindow> _windows = new();
-    private readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(300) };
-    private readonly DispatcherTimer _slow = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly ObservableCollection<DockEntry> _pinned = new();
+    private readonly ObservableCollection<DockEntry> _running = new();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly Dictionary<IntPtr, (string key, AppItem? app, string? exe, string? aumid)> _windowInfo = new();
     private IntPtr _hwnd;
     private int _callbackMsg;
     private bool _registered;
     private IntPtr _lastForeground;
+    private bool _ready;
+
+    private Library Lib => App.Current.Library;
 
     public BarWindow()
     {
         InitializeComponent();
-        // Sur écran ultra-large, la barre reste dans la zone centrale (tout est dans le champ de vision).
-        BarBorder.MaxWidth = SafeArea.Width;
-        WindowsList.ItemsSource = _windows;
-        TrayList.ItemsSource = App.Current.Tray.Icons;
+        PinnedList.ItemsSource = _pinned;
+        RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
-        _fast.Tick += (_, _) => RefreshWindows();
-        _slow.Tick += (_, _) => RefreshClockAndStatus();
-        RefreshClockAndStatus();
-        _fast.Start();
-        _slow.Start();
+        // La liste des applis vient d'arriver (ou a changé) : on reconnaît à nouveau chaque fenêtre
+        Lib.Changed += () => Dispatcher.BeginInvoke(() => { _windowInfo.Clear(); RefreshDock(); });
+        _timer.Tick += (_, _) => RefreshDock();
+        _timer.Start();
+        Loaded += (_, _) =>
+        {
+            RefreshDock();
+            Shell.Width = _targetWidth = TargetWidth();
+            _ready = true;
+        };
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -66,15 +83,19 @@ public partial class BarWindow : Window
     private void SetAppBarPos()
     {
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        int h = (int)Math.Round(BarHeight * scale);
+        int reserve = (int)Math.Round(Reserve * scale);
+        int winH = (int)Math.Round((Reserve + Headroom) * scale);
         int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
         var abd = NewAbd();
         abd.uEdge = ABE_BOTTOM;
-        abd.rc = new RECT { Left = 0, Top = sh - h, Right = sw, Bottom = sh };
+        abd.rc = new RECT { Left = 0, Top = sh - reserve, Right = sw, Bottom = sh };
         SHAppBarMessage(ABM_QUERYPOS, ref abd);
-        abd.rc.Top = abd.rc.Bottom - h;
+        abd.rc.Top = abd.rc.Bottom - reserve;
         SHAppBarMessage(ABM_SETPOS, ref abd);
-        MoveWindow(_hwnd, abd.rc.Left, abd.rc.Top, abd.rc.Right - abd.rc.Left, h, true);
+        // La fenêtre est centrée (zone utile de l'écran ultra-large) et dépasse un peu vers le haut :
+        // cette marge est transparente, donc les clics la traversent.
+        int winW = (int)Math.Round(SafeArea.Width * scale);
+        MoveWindow(_hwnd, (sw - winW) / 2, abd.rc.Bottom - winH, winW, winH, true);
     }
 
     public void RemoveAppBar()
@@ -95,9 +116,8 @@ public partial class BarWindow : Window
                     SetAppBarPos();
                     break;
                 case ABN_FULLSCREENAPP:
-                    // Un jeu ou une vidéo passe en plein écran : la barre passe derrière.
+                    // Un jeu ou une vidéo passe en plein écran : le dock passe derrière.
                     bool full = lParam != IntPtr.Zero;
-                    // Notre propre bureau (plein écran lui aussi) ne doit pas faire disparaître la barre.
                     if (full && GetWindowThreadProcessId(GetForegroundWindow(), out uint pid) != 0 && pid == Environment.ProcessId) break;
                     Topmost = !full;
                     if (full) SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -107,77 +127,214 @@ public partial class BarWindow : Window
         return IntPtr.Zero;
     }
 
-    // ------------------------------------------------------------ fenêtres ouvertes
+    // ------------------------------------------------------------ contenu : épinglées + ouvertes
 
-    private void RefreshWindows()
+    private void RefreshDock()
     {
         var fg = GetForegroundWindow();
-        GetWindowThreadProcessId(fg, out uint pid);
-        if (pid != (uint)Environment.ProcessId) _lastForeground = fg;
+        GetWindowThreadProcessId(fg, out uint fgPid);
+        if (fgPid != (uint)Environment.ProcessId) _lastForeground = fg;
 
-        var current = WindowTracker.Enumerate();
-        var handles = current.Select(c => c.hwnd).ToHashSet();
-        for (int i = _windows.Count - 1; i >= 0; i--)
-            if (!handles.Contains(_windows[i].Handle))
-            {
-                WindowTracker.Forget(_windows[i].Handle);
-                _windows.RemoveAt(i);
-            }
-
-        foreach (var (h, title) in current)
+        // 1. Applis épinglées, dans l'ordre du dock
+        var dock = Lib.Dock;
+        if (!dock.Select(a => a.Id).SequenceEqual(_pinned.Select(p => p.Key)))
         {
-            var w = _windows.FirstOrDefault(x => x.Handle == h);
-            if (w == null)
-            {
-                w = new OpenWindow { Handle = h, Title = title, Icon = WindowTracker.GetIcon(h) };
-                _windows.Add(w);
-            }
-            w.Title = title;
-            w.IsActive = h == _lastForeground;
+            var old = _pinned.ToDictionary(p => p.Key);
+            _pinned.Clear();
+            foreach (var a in dock)
+                _pinned.Add(old.TryGetValue(a.Id, out var e) ? e : new DockEntry { Key = a.Id, App = a, Pinned = true, Name = a.Name, Icon = a.Icon, IsNew = _ready });
         }
+        foreach (var p in _pinned) { p.Windows.Clear(); if (p.App?.Icon != null) p.Icon = p.App.Icon; }
+
+        // 2. Fenêtres ouvertes, regroupées par appli
+        var windows = WindowTracker.Enumerate();
+        var alive = windows.Select(w => w.hwnd).ToHashSet();
+        foreach (var gone in _windowInfo.Keys.Where(h => !alive.Contains(h)).ToList()) { _windowInfo.Remove(gone); WindowTracker.Forget(gone); }
+        var groups = new List<(string key, AppItem? app, string? exe, string? aumid, List<(IntPtr h, string title)> wins)>();
+        foreach (var (h, title) in windows)
+        {
+            if (!_windowInfo.TryGetValue(h, out var info))
+            {
+                var exe = WindowTracker.ProcessPath(h);
+                var aumid = WindowTracker.AppUserModelId(h);
+                var app = Lib.FindApp(exe, aumid);
+                info = (app?.Id ?? (!string.IsNullOrEmpty(aumid) ? "aumid:" + aumid.ToLowerInvariant() : exe != null ? "exe:" + exe.ToLowerInvariant() : "hwnd:" + h), app, exe, aumid);
+                if (app != null || Lib.AllApps.Count > 0) _windowInfo[h] = info; // pas de mémoire tant que la liste n'est pas chargée
+            }
+            var g = groups.FirstOrDefault(x => x.key == info.key);
+            if (g.key == null) groups.Add((info.key, info.app, info.exe, info.aumid, new() { (h, title) }));
+            else g.wins.Add((h, title));
+        }
+
+        var runningKeys = new HashSet<string>();
+        foreach (var g in groups)
+        {
+            var entry = _pinned.FirstOrDefault(p => p.Key == g.key) ?? _running.FirstOrDefault(r => r.Key == g.key);
+            if (entry == null)
+            {
+                entry = new DockEntry
+                {
+                    Key = g.key, App = g.app, Name = g.app?.Name ?? AppNameOf(g.exe, g.wins[0].title),
+                    Icon = g.app?.Icon ?? WindowTracker.GetIcon(g.wins[0].h), IsNew = _ready,
+                };
+                _running.Add(entry);
+            }
+            if (!entry.Pinned) runningKeys.Add(entry.Key);
+            entry.Windows.Clear();
+            entry.Windows.AddRange(g.wins.Select(w => w.h));
+            entry.ExePath = g.exe;
+            entry.Aumid = g.aumid;
+            entry.App ??= g.app;
+        }
+        foreach (var e in _pinned.Concat(_running))
+        {
+            e.IsRunning = e.Windows.Count > 0;
+            e.IsActive = e.Windows.Contains(_lastForeground) && !WindowTracker.IsMinimized(_lastForeground);
+        }
+
+        // 3. Les applis fermées quittent le dock (en rétrécissant)
+        foreach (var gone in _running.Where(r => !runningKeys.Contains(r.Key)).ToList()) RemoveEntry(gone);
+
+        RunningSep.Visibility = _running.Any(r => !_removing.Contains(r)) ? Visibility.Visible : Visibility.Collapsed;
+        ResizeShell();
     }
 
-    private void Window_Click(object sender, RoutedEventArgs e)
+    private static string AppNameOf(string? exe, string title)
     {
-        if ((sender as FrameworkElement)?.DataContext is OpenWindow w)
-            WindowTracker.Toggle(w.Handle, _lastForeground);
+        // Les applis du Store s'affichent dans « ApplicationFrameHost » : le titre de la fenêtre est leur vrai nom
+        if (exe != null && !exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var desc = FileVersionInfo.GetVersionInfo(exe).FileDescription;
+                if (!string.IsNullOrWhiteSpace(desc)) return desc.Trim();
+            }
+            catch { }
+            return Path.GetFileNameWithoutExtension(exe);
+        }
+        return title;
     }
 
-    // ------------------------------------------------------------ clic molette : fermer
+    // ------------------------------------------------------------ largeur du dock, à ressort
 
-    private OpenWindow? _middleDown;
+    private readonly HashSet<DockEntry> _removing = new();
+    private double _targetWidth;
 
-    private void Window_MiddleDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private double TargetWidth()
     {
-        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
-        _middleDown = (sender as FrameworkElement)?.DataContext as OpenWindow;
+        int running = _running.Count(r => !_removing.Contains(r));
+        double w = 24 + _pinned.Count * DockSlot + (running > 0 ? 17 + running * DockSlot : 0) + 17 + DockSlot;
+        return ActualWidth > 0 ? Math.Min(w, ActualWidth - 40) : w;
+    }
+
+    private void ResizeShell()
+    {
+        double w = TargetWidth();
+        if (Math.Abs(w - _targetWidth) < 0.5) return;
+        _targetWidth = w;
+        if (!_ready) { Shell.Width = w; return; }
+        // Comme sur macOS : le dock s'allonge ou se resserre avec un léger rebond
+        Shell.BeginAnimation(WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(620))
+        {
+            EasingFunction = new SpringEase { Damping = 7, Frequency = 11 },
+        });
+    }
+
+    private void RemoveEntry(DockEntry e)
+    {
+        if (!_removing.Add(e)) return;
+        if (RunningList.ItemContainerGenerator.ContainerFromItem(e) is FrameworkElement c)
+        {
+            var shrink = new DoubleAnimation(DockSlot, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+            shrink.Completed += (_, _) => { _running.Remove(e); _removing.Remove(e); };
+            c.BeginAnimation(WidthProperty, shrink);
+            c.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)));
+        }
+        else { _running.Remove(e); _removing.Remove(e); }
+    }
+
+    /// <summary>Une appli qui s'ouvre arrive avec un petit rebond.</summary>
+    private void DockIcon_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (EntryOf(sender) is not DockEntry entry || !entry.IsNew) return;
+        entry.IsNew = false;
+        if (DockFx.Transforms(sender) is not var (scale, _)) return;
+        var pop = new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(560)) { EasingFunction = new SpringEase { Damping = 6.5, Frequency = 12 } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        ((UIElement)sender).BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+    }
+
+    // ------------------------------------------------------------ clics
+
+    private static DockEntry? EntryOf(object sender) => (sender as FrameworkElement)?.DataContext as DockEntry;
+
+    private void DockIcon_MouseEnter(object sender, MouseEventArgs e) => DockFx.Magnify(sender, 1.18);
+    private void DockIcon_MouseLeave(object sender, MouseEventArgs e) => DockFx.Magnify(sender, 1.0);
+
+    private void DockIcon_Click(object sender, RoutedEventArgs e)
+    {
+        if (EntryOf(sender) is not DockEntry d) return;
+        if (d.Windows.Count == 0)
+        {
+            // Pas ouverte : on la lance (l'icône saute, comme sur macOS)
+            DockFx.Bounce(sender);
+            LaunchNew(d);
+            return;
+        }
+        // Ouverte : premier plan, ou réduite si elle y est déjà
+        bool front = d.Windows.Contains(_lastForeground) && !WindowTracker.IsMinimized(_lastForeground);
+        if (front)
+        {
+            foreach (var h in d.Windows) WindowTracker.Minimize(h);
+            return;
+        }
+        foreach (var h in d.Windows.Where(WindowTracker.IsMinimized)) ShowWindow(h, SW_RESTORE);
+        SetForegroundWindow(d.Windows[^1]);
+        _lastForeground = d.Windows[^1];
+    }
+
+    private DockEntry? _middleDown;
+
+    private void DockIcon_MiddleDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle) return;
+        _middleDown = EntryOf(sender);
         e.Handled = true;
     }
 
-    private void Window_MiddleUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    /// <summary>Clic molette : ferme l'appli (toutes ses fenêtres).</summary>
+    private void DockIcon_MiddleUp(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
-        // On ferme seulement si le bouton est relâché sur la même icône (comme Windows)
-        if ((sender as FrameworkElement)?.DataContext is OpenWindow w && w == _middleDown)
-            WindowTracker.Close(w.Handle);
+        if (e.ChangedButton != MouseButton.Middle) return;
+        if (EntryOf(sender) is DockEntry d && d == _middleDown)
+            foreach (var h in d.Windows.ToList()) WindowTracker.Close(h);
         _middleDown = null;
         e.Handled = true;
     }
 
+    private static void LaunchNew(DockEntry d)
+    {
+        try
+        {
+            if (d.App != null) { App.Current.Library.Launch(d.App); return; }
+            if (!string.IsNullOrEmpty(d.Aumid)) { Process.Start("explorer.exe", @"shell:AppsFolder\" + d.Aumid); return; }
+            if (d.ExePath != null) Process.Start(new ProcessStartInfo(d.ExePath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(d.ExePath) });
+        }
+        catch (Exception ex) { App.Log(ex); }
+    }
+
     // ------------------------------------------------------------ clic droit : menu complet
 
-    private void Window_MenuOpening(object sender, ContextMenuEventArgs e)
+    private void DockIcon_MenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is not FrameworkElement el || el.DataContext is not OpenWindow w || el.ContextMenu is not ContextMenu menu) return;
+        if (sender is not FrameworkElement el || EntryOf(sender) is not DockEntry d || el.ContextMenu is not ContextMenu menu) return;
         menu.Items.Clear();
-        var h = w.Handle;
-        var exe = WindowTracker.ProcessPath(h);
-        var aumid = WindowTracker.AppUserModelId(h);
-        var lib = App.Current.Library;
-        var app = lib.FindApp(exe, aumid);
-        var appName = app?.Name ?? (exe != null ? FileVersionInfo.GetVersionInfo(exe).FileDescription : null);
-        if (string.IsNullOrWhiteSpace(appName)) appName = exe != null ? System.IO.Path.GetFileNameWithoutExtension(exe) : w.Title;
+        foreach (var item in BuildMenu(d)) menu.Items.Add(item);
+    }
 
+    private IEnumerable<Control> BuildMenu(DockEntry d)
+    {
         MenuItem Item(string header, string glyph, Action action, bool enabled = true)
         {
             var m = new MenuItem
@@ -190,164 +347,135 @@ public partial class BarWindow : Window
                 try { action(); }
                 catch (Exception ex) { App.Log(ex); }
             };
-            menu.Items.Add(m);
             return m;
         }
 
-        // L'appli : nouvelle fenêtre, dock, Mes applis
-        if (exe != null || aumid != null || app != null)
-            Item($"Nouvelle fenêtre de {appName}", "", () => LaunchNew(app, exe, aumid));
+        var app = d.App;
+        var wins = d.Windows.ToList();
+        yield return Item(wins.Count > 0 ? $"Nouvelle fenêtre de {d.Name}" : $"Ouvrir {d.Name}", "", () => LaunchNew(d));
         if (app != null)
         {
-            bool docked = lib.InDock(app);
-            Item(docked ? "Retirer du dock" : "Épingler au dock", docked ? "" : "", () => lib.SetInDock(app, !docked));
-            Item(app.IsHome ? "Retirer de Mes applis" : "Ajouter à Mes applis", app.IsHome ? "" : "", () => lib.SetHome(app, !app.IsHome));
+            bool docked = Lib.InDock(app);
+            yield return Item(docked ? "Retirer du dock" : "Épingler au dock", docked ? "" : "", () => Lib.SetInDock(app, !docked));
+            if (docked)
+            {
+                yield return Item("Déplacer vers la gauche", "", () => Lib.MoveInDock(app, -1));
+                yield return Item("Déplacer vers la droite", "", () => Lib.MoveInDock(app, 1));
+            }
+            yield return Item(app.IsHome ? "Retirer de Mes applis" : "Ajouter à Mes applis", app.IsHome ? "" : "", () => Lib.SetHome(app, !app.IsHome));
         }
-        if (exe != null)
-            Item("Ouvrir l'emplacement du fichier", "", () => Process.Start("explorer.exe", $"/select,\"{exe}\""));
-        menu.Items.Add(new Separator());
+        var exe = d.ExePath ?? (app != null ? KnownFolders.Resolve(app.AppPath) : null);
+        if (exe != null && File.Exists(exe))
+            yield return Item("Ouvrir l'emplacement du fichier", "", () => Process.Start("explorer.exe", $"/select,\"{exe}\""));
+        if (wins.Count == 0) yield break;
 
-        // La fenêtre
-        bool min = WindowTracker.IsMinimized(h), max = WindowTracker.IsMaximized(h);
-        Item("Restaurer", "", () => WindowTracker.Restore(h), min || max);
-        Item("Réduire", "", () => WindowTracker.Minimize(h), !min);
-        Item("Agrandir", "", () => WindowTracker.Maximize(h), !max);
-        menu.Items.Add(new Separator());
-
-        // Fermer : cette fenêtre, ou toutes celles de l'appli
-        var siblings = exe == null ? new List<OpenWindow>() : _windows.Where(o => string.Equals(WindowTracker.ProcessPath(o.Handle), exe, StringComparison.OrdinalIgnoreCase)).ToList();
-        Item("Fermer la fenêtre", "", () => WindowTracker.Close(h));
-        if (siblings.Count > 1)
-            Item($"Fermer les {siblings.Count} fenêtres", "", () => { foreach (var s in siblings) WindowTracker.Close(s.Handle); });
+        yield return new Separator();
+        bool anyMin = wins.Any(WindowTracker.IsMinimized), anyMax = wins.Any(WindowTracker.IsMaximized), allMin = wins.All(WindowTracker.IsMinimized);
+        yield return Item("Restaurer", "", () => wins.ForEach(WindowTracker.Restore), anyMin || anyMax);
+        yield return Item("Réduire", "", () => wins.ForEach(WindowTracker.Minimize), !allMin);
+        yield return Item("Agrandir", "", () => wins.ForEach(WindowTracker.Maximize), wins.Any(w => !WindowTracker.IsMaximized(w)));
+        yield return new Separator();
+        yield return Item(wins.Count > 1 ? $"Fermer les {wins.Count} fenêtres" : "Fermer la fenêtre", "", () => wins.ForEach(WindowTracker.Close));
     }
 
-    /// <summary>Ouvre une nouvelle fenêtre de l'appli (comme Maj+clic dans la barre Windows).</summary>
-    private static void LaunchNew(Models.AppItem? app, string? exe, string? aumid)
+    // ------------------------------------------------------------ dépliage (le panneau est dessiné par le bureau)
+
+    private void Expand_Click(object sender, RoutedEventArgs e) => App.Current.ExpandPanel(focusSearch: false);
+
+    /// <summary>Rectangle du dock à l'écran, en pixels.</summary>
+    public Rect DockScreenRect()
     {
-        if (app != null) { App.Current.Library.Launch(app); return; }
-        if (!string.IsNullOrEmpty(aumid)) { Process.Start("explorer.exe", @"shell:AppsFolder\" + aumid); return; }
-        if (exe != null) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = System.IO.Path.GetDirectoryName(exe) });
+        var tl = Shell.PointToScreen(new Point(0, 0));
+        var br = Shell.PointToScreen(new Point(Shell.ActualWidth, Shell.ActualHeight));
+        return new Rect(tl, br);
     }
 
-    // ------------------------------------------------------------ horloge, réseau, batterie
-
-    private void RefreshClockAndStatus()
+    /// <summary>Le dock s'efface pendant que le bureau le déplie en panneau, puis revient.</summary>
+    public void SetDockVisible(bool visible, int ms = 140)
     {
-        var now = DateTime.Now;
-        TimeText.Text = now.ToString("HH:mm");
-        DateText.Text = now.ToString("dd/MM/yyyy");
-
-        bool online = NetworkInterface.GetIsNetworkAvailable();
-        bool wifi = online && NetworkInterface.GetAllNetworkInterfaces().Any(n =>
-            n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
-        NetIcon.Text = wifi ? "" : "";
-        NetIcon.Opacity = online ? 1 : 0.35;
-
-        if (GetSystemPowerStatus(out var ps) && (ps.BatteryFlag & 128) == 0 && ps.BatteryLifePercent <= 100)
-        {
-            BatteryPanel.Visibility = Visibility.Visible;
-            BatteryText.Text = ps.BatteryLifePercent + " %";
-            int level = Math.Clamp(ps.BatteryLifePercent / 10, 0, 10);
-            BatteryIcon.Text = ps.ACLineStatus == 1 ? ((char)(0xE85A + level)).ToString() : ((char)(0xE850 + level)).ToString();
-        }
-        else BatteryPanel.Visibility = Visibility.Collapsed;
+        Shell.IsHitTestVisible = visible;
+        Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(visible ? 1 : 0, TimeSpan.FromMilliseconds(ms)));
     }
 
-    // ------------------------------------------------------------ boutons
-
-    private void Start_Click(object sender, RoutedEventArgs e) => SendWinKey();
-    private void Search_Click(object sender, RoutedEventArgs e) => SendWinKey('S');
-    private void QuickSettings_Click(object sender, RoutedEventArgs e) => SendWinKey('A');
-    private void Clock_Click(object sender, RoutedEventArgs e) => SendWinKey('N');
-    private void Desktop_Click(object sender, RoutedEventArgs e) => WindowTracker.MinimizeAll();
+    private void ShowDesktop_Click(object sender, RoutedEventArgs e) => WindowTracker.MinimizeAll();
     private void Games_Click(object sender, RoutedEventArgs e) => App.Current.OpenGameMenu();
-
-    private void Menu_Click(object sender, RoutedEventArgs e)
-    {
-        MainMenu.PlacementTarget = MenuButton;
-        MainMenu.IsOpen = true;
-    }
-
     private void Settings_Click(object sender, RoutedEventArgs e) => App.Current.OpenSettings();
     private void Refresh_Click(object sender, RoutedEventArgs e) => _ = App.Current.Library.LoadAsync();
-    private void WinSettings_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("ms-settings:") { UseShellExecute = true });
     private void TaskMgr_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
     private void Quit_Click(object sender, RoutedEventArgs e) => App.Current.Quit();
+
+    // ------------------------------------------------------------ mode test (--capture)
+
+    internal IEnumerable<string> TestDock()
+    {
+        yield return "Épinglées : " + string.Join(", ", _pinned.Select(p => p.Name + (p.IsRunning ? " (ouverte)" : "")));
+        yield return "Ouvertes : " + string.Join(", ", _running.Select(r => $"{r.Name} ({r.Windows.Count})"));
+        foreach (var r in _running) yield return $"  [{r.Name}] clé={r.Key} exe={r.ExePath} aumid={r.Aumid}";
+        foreach (var p in _pinned) yield return $"  épinglée [{p.Name}] clé={p.Key} chemin={p.App?.AppPath}";
+        foreach (var d in _pinned.Concat(_running).Where(x => x.IsRunning).Take(3))
+            yield return $"Menu [{d.Name}] " + string.Join(" | ", BuildMenu(d).OfType<MenuItem>().Select(m => (m.IsEnabled ? "" : "(grisé) ") + m.Header));
+    }
+
+    internal void TestHoverDock()
+    {
+        var c = PinnedList.ItemContainerGenerator.ContainerFromIndex(0) as DependencyObject;
+        var b = c == null ? null : DockFx.FindButton(c);
+        if (b == null) throw new InvalidOperationException("Aucune icône dans le dock");
+        DockFx.Magnify(b, 1.18);
+        DockFx.Bounce(b);
+    }
 }
 
-public partial class BarWindow
+/// <summary>Animations des icônes du dock (grossissement au survol, rebond au lancement).</summary>
+internal static class DockFx
 {
-    /// <summary>Pour le mode test : le menu clic droit de chaque fenêtre ouverte, en texte.</summary>
-    internal IEnumerable<string> TestWindowMenus()
+    private static T? Find<T>(DependencyObject root, string name) where T : FrameworkElement
     {
-        foreach (var w in _windows.Take(4))
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
-            var holder = new Button { DataContext = w, ContextMenu = new ContextMenu() };
-            Window_MenuOpening(holder, null!);
-            var items = holder.ContextMenu.Items.OfType<MenuItem>().Select(m => (m.IsEnabled ? "" : "(grisé) ") + m.Header);
-            yield return $"[{w.Title}] " + string.Join(" | ", items);
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is T t && t.Name == name) return t;
+            if (Find<T>(c, name) is T found) return found;
         }
-    }
-}
-
-public partial class BarWindow
-{
-    // ------------------------------------------------------------ icônes cachées
-
-    private void Tray_Click(object sender, RoutedEventArgs e)
-    {
-        if (TrayPopup.IsOpen) { TrayPopup.IsOpen = false; return; }
-        TrayEmpty.Visibility = App.Current.Tray.Icons.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        TrayEmpty.Text = App.Current.Tray.Started ? "Aucune icône cachée" : "Zone de notification indisponible";
-        TrayPopup.IsOpen = true;
-
-        // Ouverture avec un petit rebond, depuis le bouton
-        var spring = new System.Windows.Media.Animation.DoubleAnimation(0.86, 1, TimeSpan.FromMilliseconds(460))
-        { EasingFunction = new SpringEase { Damping = 7.5, Frequency = 12 } };
-        TrayScale.BeginAnimation(ScaleTransform.ScaleXProperty, spring);
-        TrayScale.BeginAnimation(ScaleTransform.ScaleYProperty, spring);
-        TrayCard.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
-        TrayChevron.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(180, TimeSpan.FromMilliseconds(220)));
+        return null;
     }
 
-    private void TrayPopup_Closed(object? sender, EventArgs e) =>
-        TrayChevron.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
-
-    private static ManagedShell.WindowsTray.NotifyIcon? TrayIconOf(object sender) =>
-        (sender as FrameworkElement)?.DataContext as ManagedShell.WindowsTray.NotifyIcon;
-
-    private void TrayIcon_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    public static Button? FindButton(DependencyObject d)
     {
-        if (TrayIconOf(sender) is not { } icon || sender is not FrameworkElement el) return;
-        // L'appli place sa bulle ou son menu par rapport à l'icône
-        var topLeft = el.PointToScreen(new Point(0, 0));
-        var bottomRight = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
-        TrayHost.SetPlacement(icon, new Rect(topLeft, bottomRight));
-        TrayHost.MouseEnter(icon);
+        if (d is Button b) return b;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            if (FindButton(VisualTreeHelper.GetChild(d, i)) is Button f) return f;
+        return null;
     }
 
-    private void TrayIcon_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    public static (ScaleTransform scale, TranslateTransform move)? Transforms(object sender)
     {
-        if (TrayIconOf(sender) is { } icon) TrayHost.MouseLeave(icon);
+        if (sender is not DependencyObject d || Find<Grid>(d, "art") is not Grid art) return null;
+        // Transformations neuves (celles d'un modèle XAML sont gelées et ne s'animent pas)
+        if (art.RenderTransform is not TransformGroup g || g.IsFrozen || g.Children.Count < 2)
+            art.RenderTransform = g = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+        return ((ScaleTransform)g.Children[0], (TranslateTransform)g.Children[1]);
     }
 
-    private void TrayIcon_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    public static void Magnify(object sender, double to)
     {
-        if (TrayIconOf(sender) is { } icon) TrayHost.MouseMove(icon);
+        if (Transforms(sender) is not var (scale, _)) return;
+        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(420)) { EasingFunction = new SpringEase { Damping = 8, Frequency = 13 } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, a);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, a);
     }
 
-    private void TrayIcon_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    /// <summary>L'icône saute deux fois au lancement, comme sur macOS.</summary>
+    public static void Bounce(object sender)
     {
-        if (TrayIconOf(sender) is { } icon) TrayHost.MouseDown(icon, e.ChangedButton);
-        e.Handled = true;
-    }
-
-    private void TrayIcon_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        if (TrayIconOf(sender) is not { } icon) return;
-        // Comme Windows : le menu se ferme pour laisser la place à l'appli ou à son menu
-        TrayPopup.IsOpen = false;
-        TrayHost.MouseUp(icon, e.ChangedButton);
-        e.Handled = true;
+        if (Transforms(sender) is not var (_, move)) return;
+        var k = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
+        var up = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+        var down = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+        k.KeyFrames.Add(new EasingDoubleKeyFrame(-24, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200)), up));
+        k.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(420)), down));
+        k.KeyFrames.Add(new EasingDoubleKeyFrame(-12, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(600)), up));
+        k.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(780)), down));
+        move.BeginAnimation(TranslateTransform.YProperty, k);
     }
 }

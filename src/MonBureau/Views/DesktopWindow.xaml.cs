@@ -44,6 +44,7 @@ public partial class DesktopWindow : Window
         LoadWallpaper();
         RestoreChoices();
         InitDock();
+        Deactivated += (_, _) => { if (_expanded && _onTop) Collapse(); };
         InitWidgets();
         Lib.Changed += () => Dispatcher.BeginInvoke(Refresh);
         _ready = true;
@@ -61,12 +62,13 @@ public partial class DesktopWindow : Window
         var progman = FindWindow("Progman", null);
         if (progman != IntPtr.Zero) SetWindowLongPtr(_hwnd, -8 /* GWLP_HWNDPARENT */, progman);
         HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
+        MakeSeeThrough(HwndSource.FromHwnd(_hwnd)); // laisse voir un fond animé (Wallpaper Engine)
     }
 
     /// <summary>Le bureau reste toujours derrière les autres fenêtres.</summary>
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_WINDOWPOSCHANGING)
+        if (msg == WM_WINDOWPOSCHANGING && !_onTop)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
             pos.hwndInsertAfter = HWND_BOTTOM;
@@ -83,10 +85,12 @@ public partial class DesktopWindow : Window
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
         // Le bureau passe aussi sous la barre (pas de bande différente en bas) ; le contenu s'arrête au-dessus.
-        Height = SystemParameters.PrimaryScreenHeight;
+        // 1 pixel de moins que l'écran : sinon Wallpaper Engine nous prend pour un jeu en plein écran et met son fond en pause.
+        Height = SystemParameters.PrimaryScreenHeight - 1;
         double under = Math.Max(0, SystemParameters.PrimaryScreenHeight - wa.Bottom);
         Body.Margin = new Thickness(SafeArea.Side(40), 34, SafeArea.Side(40), 18 + under);
         WidgetLayer.Margin = ZoneLayer.Margin = new Thickness(24, 24, 24, 24 + under);
+        if (IsLoaded) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RecheckWidgets);
     }
 
     private void Tick()
@@ -96,15 +100,41 @@ public partial class DesktopWindow : Window
         var date = now.ToString("dddd d MMMM", new CultureInfo("fr-FR"));
         DateText.Text = char.ToUpper(date[0]) + date[1..];
 
+        CheckLiveWallpaper();
         // « Afficher le bureau » (Win+D) peut réduire notre fenêtre : on la remet.
         if (_hwnd != IntPtr.Zero && (IsIconic(_hwnd) || !IsWindowVisible(_hwnd)))
             ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
     }
 
+    private bool? _live;
+    private int _liveCheck;
+
     private void LoadWallpaper()
     {
         var path = S.WallpaperPath is string p && File.Exists(p) ? p : GetWallpaperPath();
-        Wallpaper.Source = path != null ? CoverService.LoadFile(path, (int)SystemParameters.PrimaryScreenWidth * 2) : null;
+        _live = S.WallpaperPath == null && LiveWallpaper.IsRunning;
+        // Fond animé : on le laisse voir à travers le bureau ; son aperçu sert au flou du verre.
+        Wallpaper.Source = (_live == true ? LiveWallpaper.Snapshot() : null)
+                           ?? (path != null ? CoverService.LoadFile(path, (int)SystemParameters.PrimaryScreenWidth * 2) : null);
+        ShowWallpaperImage(_live != true);
+        if (_live == true) LiveWallpaper.HideDesktopIcons(); else LiveWallpaper.RestoreDesktopIcons();
+        if (_live == true) _ = UseVideoFrameAsync();
+    }
+
+    /// <summary>Remplace l'aperçu par une vraie image de la vidéo (plus grande, bon cadrage).</summary>
+    private async Task UseVideoFrameAsync()
+    {
+        if (await LiveWallpaper.VideoFrameAsync() is System.Windows.Media.ImageSource frame && _live == true) Wallpaper.Source = frame;
+    }
+
+    /// <summary>Image du fond visible (fond fixe, ou bureau passé devant les fenêtres) ou non (fond animé).</summary>
+    private void ShowWallpaperImage(bool show) => WallpaperHost.Opacity = show ? 1 : 0;
+
+    /// <summary>Wallpaper Engine lancé ou fermé après MonBureau.</summary>
+    private void CheckLiveWallpaper()
+    {
+        if (++_liveCheck % 5 != 0 || S.WallpaperPath != null) return;
+        if (LiveWallpaper.IsRunning != _live) LoadWallpaper();
     }
 
     public void ReloadWallpaper() => LoadWallpaper();
@@ -173,7 +203,6 @@ public partial class DesktopWindow : Window
     private void Refresh()
     {
         if (!_ready) return;
-        RefreshDock();
         bool games = S.DesktopTab == "games";
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -13,9 +13,20 @@ public partial class App : Application
     public Library Library { get; private set; } = null!;
     public TaskbarService Taskbar { get; private set; } = null!;
     public TrayHost Tray { get; } = new();
+    private readonly Services.WinKeyHook _winKey = new();
+    private SearchWindow? _search;
+
+    /// <summary>La petite fenêtre de recherche (touche Windows).</summary>
+    public void ToggleSearch()
+    {
+        if (_desktop?.IsExpanded == true) { _desktop.Collapse(); }
+        _search ??= new SearchWindow();
+        _search.Toggle();
+    }
 
     private DesktopWindow? _desktop;
     private BarWindow? _bar;
+    public BarWindow? Bar => _bar;
     private GameMenuWindow? _gameMenu;
     private Mutex? _mutex;
     private EventWaitHandle? _quitEvent;
@@ -76,10 +87,13 @@ public partial class App : Application
 
         Taskbar.Hide();
         Tray.Start();
+        // Le dock d'abord : il réserve sa place en bas de l'écran avant que le bureau ne pose ses widgets
         _bar = new BarWindow();
         _bar.Show();
         _desktop = new DesktopWindow();
         _desktop.Show();
+        _winKey.Pressed += ToggleSearch;
+        _winKey.Start();
 
         _ = Library.LoadAsync();
 
@@ -114,14 +128,25 @@ public partial class App : Application
             log.AppendLine($"Zone de travail : {SystemParameters.WorkArea}");
             log.AppendLine($"Écran : {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
             log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
-            log.AppendLine($"Barre : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}");
-            foreach (var line in _bar!.TestWindowMenus()) log.AppendLine("Menu barre " + line);
+            log.AppendLine($"Dock : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}, verre {_bar.DockScreenRect()}");
+            foreach (var line in _bar!.TestDock()) log.AppendLine("Dock " + line);
             log.AppendLine($"Icônes cachées : {Tray.Icons.Count} (" + string.Join(", ", Tray.Icons.Select(i => i.Title?.Split('\n')[0])) + ")");
             log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");
-            Snap(_bar, "0-barre");
+            Snap(_bar, "0-dock");
             Snap(_desktop, "1-accueil");
-            try { _desktop.TestHoverDock(); await Task.Delay(260); Snap(_desktop, "1a-dock-survol"); log.AppendLine("Survol du dock : OK"); }
+            try { _bar.TestHoverDock(); await Task.Delay(260); Snap(_bar, "1a-dock-survol"); log.AppendLine("Survol du dock : OK"); }
             catch (Exception ex) { log.AppendLine("Survol du dock : ERREUR " + ex.Message); }
+            try
+            {
+                ToggleSearch();
+                await Task.Delay(500);
+                log.AppendLine("Recherche « mus » : " + string.Join(", ", _search!.TestSearch("mus")));
+                await Task.Delay(200);
+                Snap(_search, "1b-recherche");
+                log.AppendLine("Recherche « cla » : " + string.Join(", ", _search.TestSearch("cla")));
+                _search.Hide();
+            }
+            catch (Exception ex) { log.AppendLine("Recherche : ERREUR " + ex.Message); }
             // Widgets de démonstration (retirés à la fin du test)
             var before = Settings.Widgets.Select(w => w.Id).ToHashSet();
             if (Settings.Widgets.Count == 0)
@@ -196,6 +221,9 @@ public partial class App : Application
         _gameMenu.ShowMenu();
     }
 
+    /// <summary>Déplie le dock en grand panneau (toutes les applis et les jeux).</summary>
+    public void ExpandPanel(bool focusSearch) => _desktop?.Expand(focusSearch);
+
     public void OpenSettings()
     {
         SettingsWindow.Open();
@@ -209,6 +237,7 @@ public partial class App : Application
     {
         if (_quitting) return;
         _quitting = true;
+        try { _winKey.Dispose(); } catch (Exception ex) { Log(ex); }
         try { Tray.Dispose(); } catch (Exception ex) { Log(ex); }
         try { Taskbar.Restore(); } catch (Exception ex) { Log(ex); }
         try { _bar?.RemoveAppBar(); } catch (Exception ex) { Log(ex); }

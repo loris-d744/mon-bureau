@@ -24,21 +24,53 @@ public partial class DesktopWindow
         Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, LoadWidgets);
     }
 
+    /// <summary>
+    /// Premier lancement : le son, le réseau et les icônes cachées prennent la place du coin
+    /// en bas à droite de Windows, empilés à droite de la zone centrale.
+    /// </summary>
+    private void SeedDefaultWidgets()
+    {
+        if (S.WidgetsSeeded) return;
+        S.WidgetsSeeded = true;
+        if (S.Widgets.Count > 0) return;
+        double right = Bounds.Width - Math.Max(0, SafeArea.Side(40) - 24);
+        double x = Math.Floor((right - 388) / 10) * 10, y = Bounds.Height;
+        foreach (var type in new[] { "tray", "network", "sound" })
+        {
+            y -= 184;
+            S.Widgets.Add(new WidgetConfig { Type = type, Size = "m", X = x, Y = Math.Floor(y / 10) * 10 });
+            y -= 20;
+        }
+    }
+
     private void LoadWidgets()
     {
+        SeedDefaultWidgets();
         foreach (var cfg in S.Widgets.ToList())
         {
             if (Widget.KindOf(cfg.Type) is not WidgetKind kind) { S.Widgets.Remove(cfg); continue; }
             if (!kind.Sizes.Contains(cfg.Size)) cfg.Size = kind.DefaultSize;
             AddHost(kind.Create(cfg));
         }
-        // Une position devenue invalide (écran différent, heure plus grande…) : on cherche une place libre.
+        RecheckWidgets();
+    }
+
+    /// <summary>Une position devenue invalide (écran différent, dock plus haut, heure plus grande…) : on cherche une place libre.</summary>
+    private void RecheckWidgets()
+    {
+        if (WidgetLayer.ActualWidth <= 0) return;
+        bool moved = false;
         foreach (var h in _hosts)
         {
             var r = RectOf(h, h.Config.X, h.Config.Y);
-            if (!IsFree(r, h) && FindFreeSpot(h.PixelSize, Center(r), h) is Point p) Place(h, p.X, p.Y, save: false);
+            if (IsFree(r, h)) continue;
+            // D'abord : rentrer simplement dans l'écran ; sinon la place libre la plus proche
+            double x = Math.Clamp(r.X, 0, Math.Max(0, Bounds.Width - r.Width)), y = Math.Clamp(r.Y, 0, Math.Max(0, Bounds.Height - r.Height));
+            if (IsFree(new Rect(new Point(x, y), r.Size), h)) Place(h, x, y, save: false);
+            else if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) Place(h, p.X, p.Y, save: false);
+            moved = true;
         }
-        S.Save();
+        if (moved || _hosts.Count > 0) S.Save();
     }
 
     private WidgetHost AddHost(Widget w)
@@ -72,13 +104,11 @@ public partial class DesktopWindow
     /// <summary>Les éléments du bureau que les widgets ne doivent jamais recouvrir.</summary>
     private List<(Rect rect, string label)> Zones()
     {
-        var dock = DockRect();
-        dock.Inflate(22, 22);
+        // Le dock est dans sa propre fenêtre, sous la couche des widgets : rien à réserver ici.
         return new()
         {
             (BoundsOf(ClockPanel, 20), "Heure"),
             (BoundsOf(TopButtons, 14), ""),
-            (dock, "Dock"),
         };
     }
 
@@ -359,7 +389,7 @@ public partial class DesktopWindow
     private void Root_LeftDown(object sender, MouseButtonEventArgs e)
     {
         // Un clic sur le fond rend le clavier au bureau (pour taper une recherche)
-        if (e.OriginalSource == Wallpaper || e.OriginalSource is Rectangle) Keyboard.Focus(this);
+        if (e.OriginalSource == Root || e.OriginalSource is Rectangle) Keyboard.Focus(this);
     }
 
     // ------------------------------------------------------------ galerie des widgets

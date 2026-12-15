@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MonBureau.Views"
         Title="MonBureau" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
-        Background="#0E0F14" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextMain}">
+        Background="Transparent" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextMain}">
 
     <Window.Resources>
         <!-- Tuile d'application -->
@@ -133,57 +133,16 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- Icône du dock -->
-        <DataTemplate x:Key="DockIcon">
-            <Button Style="{StaticResource Flat}" Width="76" Height="84" Click="DockIcon_Click"
-                    MouseEnter="DockIcon_MouseEnter" MouseLeave="DockIcon_MouseLeave" ToolTip="{Binding Name}" ToolTipService.Placement="Top"
-                    ToolTipService.InitialShowDelay="250">
-                <Button.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Ouvrir" Click="DockIcon_Click"/>
-                        <Separator/>
-                        <MenuItem Header="Déplacer vers la gauche" Click="DockLeft_Click"/>
-                        <MenuItem Header="Déplacer vers la droite" Click="DockRight_Click"/>
-                        <Separator/>
-                        <MenuItem Header="Retirer du dock" Click="DockRemove_Click"/>
-                    </ContextMenu>
-                </Button.ContextMenu>
-                <Grid>
-                    <Grid x:Name="art" Width="58" Height="58" RenderTransformOrigin="0.5,1">
-                        <Grid.RenderTransform>
-                            <TransformGroup>
-                                <ScaleTransform/>
-                                <TranslateTransform/>
-                            </TransformGroup>
-                        </Grid.RenderTransform>
-                        <Border x:Name="fallback" CornerRadius="15" Background="#405B7CFA" Visibility="Collapsed">
-                            <TextBlock Text="{Binding Initial}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality">
-                            <Image.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.35" Direction="270"/></Image.Effect>
-                        </Image>
-                    </Grid>
-                    <Ellipse x:Name="dot" Width="5" Height="5" Fill="White" Opacity="0.85" VerticalAlignment="Bottom" Margin="0,0,0,2" Visibility="Hidden"/>
-                </Grid>
-            </Button>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
-                    <Setter TargetName="fallback" Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                    <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
 
         <ItemsPanelTemplate x:Key="Wrap">
             <WrapPanel HorizontalAlignment="Center"/>
         </ItemsPanelTemplate>
     </Window.Resources>
 
-    <Grid x:Name="Root" MouseRightButtonUp="Root_RightClick" MouseLeftButtonDown="Root_LeftDown">
-        <Image x:Name="Wallpaper" Stretch="UniformToFill"/>
-        <Rectangle IsHitTestVisible="False">
+    <Grid x:Name="Root" Background="Transparent" MouseRightButtonUp="Root_RightClick" MouseLeftButtonDown="Root_LeftDown">
+        <!-- Image du fond : cachée quand un fond animé (Wallpaper Engine) se voit à travers, mais toujours utilisée pour le flou du verre -->
+        <Grid x:Name="WallpaperHost" IsHitTestVisible="False"><Image x:Name="Wallpaper" Stretch="UniformToFill"/></Grid>
+        <Rectangle x:Name="Shade" IsHitTestVisible="False">
             <Rectangle.Fill>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#26000000" Offset="0"/>
@@ -240,28 +199,12 @@
             <Rectangle x:Name="Scrim" Fill="#59000000" Opacity="0" Visibility="Collapsed" Margin="-2000"
                        MouseLeftButtonDown="Scrim_Click"/>
 
-            <!-- Dock « verre liquide », qui se déplie en panneau -->
-            <Grid x:Name="Shell" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="460" Height="96">
+        </Grid>
+        <!-- Panneau applis et jeux : il naît à la place du dock (fenêtre du dock) et se déplie en grand -->
+            <Grid x:Name="Shell" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="460" Height="96" Visibility="Collapsed">
                 <Grid.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.4" Direction="270"/></Grid.Effect>
                 <local:Glass x:Name="ShellGlass" CornerRadius="30">
                     <Grid>
-                        <!-- Dock -->
-                        <StackPanel x:Name="DockContent" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Height="96" Margin="12,0">
-                            <ItemsControl x:Name="DockList" ItemTemplate="{StaticResource DockIcon}" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                            <Border Width="1" Height="50" Background="#40FFFFFF" Margin="8,0" VerticalAlignment="Center"/>
-                            <Button x:Name="ExpandButton" Style="{StaticResource Flat}" Width="76" Height="84" VerticalAlignment="Center"
-                                    Click="Expand_Click" ToolTip="Toutes les applis et les jeux">
-                                <Border Width="58" Height="58" CornerRadius="16" Background="#26FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1">
-                                    <TextBlock Text="&#xE70E;" FontFamily="{StaticResource IconFont}" FontSize="22"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </Button>
-                        </StackPanel>
-
                         <!-- Panneau déplié : la taille finale est fixée dans le code, le verre le dévoile en grandissant -->
                         <DockPanel x:Name="PanelContent" HorizontalAlignment="Center" VerticalAlignment="Bottom" Opacity="0" Visibility="Collapsed" Margin="0">
                             <Grid DockPanel.Dock="Top" Margin="26,22,20,14">
@@ -342,6 +285,5 @@
                     </Grid>
                 </local:Glass>
             </Grid>
-        </Grid>
     </Grid>
 </Window>

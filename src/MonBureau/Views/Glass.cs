@@ -115,9 +115,15 @@ public class Glass : Grid
     /// <summary>Recadre le fond flouté sur la portion d'écran située derrière le verre.</summary>
     private void UpdateBackdrop()
     {
-        if (Backdrop == null || ActualWidth <= 0 || !IsVisible || !Backdrop.IsAncestorOf(this) && !SameWindow()) return;
+        if (Backdrop == null || ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null || PresentationSource.FromVisual(Backdrop) == null) return;
         Point p;
-        try { p = TransformToVisual(Backdrop).Transform(new Point(-Bleed, -Bleed)); }
+        try
+        {
+            p = SameWindow()
+                ? TransformToVisual(Backdrop).Transform(new Point(-Bleed, -Bleed))
+                // Autre fenêtre (le dock) : on passe par la position à l'écran
+                : Backdrop.PointFromScreen(PointToScreen(new Point(-Bleed, -Bleed)));
+        }
         catch { return; }
         var view = new Rect(p, new Size(ActualWidth + 2 * Bleed, ActualHeight + 2 * Bleed));
         if (view == _lastView) return;

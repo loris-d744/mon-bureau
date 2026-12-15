@@ -28,6 +28,9 @@ public abstract class Widget
         new("calendar", "Calendrier", "", "La date du jour et le mois en cours.", "s", new[] { "s", "m", "l" }, c => new CalendarWidget(c)),
         new("system", "Système", "", "Processeur, mémoire et disque, en direct.", "m", new[] { "s", "m" }, c => new SystemWidget(c)),
         new("games", "Jeux récents", "", "Tes derniers jeux, à lancer d'un clic.", "m", new[] { "s", "m", "l" }, c => new GamesWidget(c)),
+        new("sound", "Son", "\uE995", "Le volume et la sourdine, comme le volet du son de Windows.", "m", new[] { "s", "m" }, c => new SoundWidget(c)),
+        new("network", "Réseau", "", "Ta connexion Wi-Fi ou câble et le débit en direct.", "m", new[] { "s", "m" }, c => new NetworkWidget(c)),
+        new("tray", "Icônes cachées", "", "Les icônes de Steam, Discord, iCUE… avec leurs menus.", "m", new[] { "s", "m", "l" }, c => new TrayWidget(c)),
         new("note", "Note", "", "Un pense-bête qui reste sur le bureau.", "s", new[] { "s", "m", "l" }, c => new NoteWidget(c)),
     };
 

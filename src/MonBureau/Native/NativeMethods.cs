@@ -6,6 +6,30 @@ namespace MonBureau.Native;
 /// <summary>Appels Win32 utilisés par MonBureau.</summary>
 internal static class NativeMethods
 {
+    // ---------- Transparence (DWM) ----------
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Margins { public int Left, Right, Top, Bottom; }
+
+    [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins m);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? cls, string? title);
+
+    /// <summary>
+    /// Fond de fenêtre vraiment transparent (sans fenêtre « superposée », donc sans coût) : ce qui est
+    /// dessiné reste opaque, le reste laisse voir ce qu'il y a derrière.
+    /// </summary>
+    public static void MakeSeeThrough(System.Windows.Interop.HwndSource src)
+    {
+        src.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        var m = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        DwmExtendFrameIntoClientArea(src.Handle, ref m);
+    }
+
     // ---------- Souris ----------
     [StructLayout(LayoutKind.Sequential)]
     public struct CursorPoint { public int X, Y; }
