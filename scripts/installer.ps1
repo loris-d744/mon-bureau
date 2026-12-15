@@ -1,4 +1,4 @@
-# Compile MonBureau en version finale et l'installe dans %LOCALAPPDATA%\Programs\MonBureau.
+﻿# Compile MonBureau en version finale et l'installe dans %LOCALAPPDATA%\Programs\MonBureau.
 # Usage : clic droit > Exécuter avec PowerShell, ou :  powershell -ExecutionPolicy Bypass -File scripts\installer.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

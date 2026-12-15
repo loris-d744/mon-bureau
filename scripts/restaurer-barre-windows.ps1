@@ -1,4 +1,4 @@
-# Secours : si MonBureau a planté et que la barre des tâches Windows n'est pas revenue.
+﻿# Secours : si MonBureau a planté et que la barre des tâches Windows n'est pas revenue.
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\MonBureau\MonBureau.exe'
 if (Test-Path $exe) {
     & $exe --quitter

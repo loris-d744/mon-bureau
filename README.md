@@ -45,6 +45,8 @@ Pour développer : `dotnet run --project src/MonBureau`.
 
 En dernier recours, `scripts\restaurer-barre-windows.ps1`.
 
+Pour retirer MonBureau du PC : `scripts\desinstaller.ps1` (garde les réglages ; `-ToutSupprimer` les efface aussi).
+
 Réglages et cache : `%APPDATA%\MonBureau\settings.json` (contient ta clé Steam, jamais dans le repo)
 et `%LOCALAPPDATA%\MonBureau\cache`.
 
