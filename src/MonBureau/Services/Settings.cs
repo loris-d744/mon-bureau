@@ -14,6 +14,20 @@ public sealed class ManualGame
     public string Category { get; set; } = "nonofficiel";
 }
 
+/// <summary>Un widget posé sur le bureau.</summary>
+public sealed class WidgetConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..10];
+    /// <summary>music, weather, calendar, system, games, note.</summary>
+    public string Type { get; set; } = "";
+    /// <summary>s, m ou l.</summary>
+    public string Size { get; set; } = "m";
+    public double X { get; set; }
+    public double Y { get; set; }
+    /// <summary>Réglages propres au widget (ville de la météo, texte de la note…).</summary>
+    public Dictionary<string, string> Data { get; set; } = new();
+}
+
 public sealed class UsageInfo
 {
     public int Count { get; set; }
@@ -42,6 +56,13 @@ public sealed class Settings
     /// <summary>Applis ajoutées à « Mes applis » par l'utilisateur, et celles qu'il en a retirées.</summary>
     public HashSet<string> HomeApps { get; set; } = new();
     public HashSet<string> HomeRemoved { get; set; } = new();
+
+    /// <summary>Applis du dock (identifiants), dans l'ordre. null = pas encore choisies.</summary>
+    public List<string>? DockApps { get; set; }
+    /// <summary>Le dock a été modifié par l'utilisateur (sinon il suit la liste par défaut).</summary>
+    public bool DockEdited { get; set; }
+
+    public List<WidgetConfig> Widgets { get; set; } = new();
 
     /// <summary>Jeux ajoutés à la main (dossier + exe).</summary>
     public List<ManualGame> ManualGames { get; set; } = new();

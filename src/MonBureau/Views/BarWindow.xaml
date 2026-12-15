@@ -46,11 +46,10 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Button Style="{StaticResource Flat}" Width="56" Height="50" Margin="2,0"
-                                Click="Window_Click" ToolTip="{Binding Title}">
+                                Click="Window_Click" ToolTip="{Binding Title}"
+                                PreviewMouseDown="Window_MiddleDown" PreviewMouseUp="Window_MiddleUp" ContextMenuOpening="Window_MenuOpening">
                             <Button.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Fermer la fenêtre" Click="CloseWindow_Click"/>
-                                </ContextMenu>
+                                <ContextMenu/>
                             </Button.ContextMenu>
                             <Grid Width="56" Height="50">
                                 <Image Source="{Binding Icon}" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>

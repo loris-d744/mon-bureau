@@ -142,10 +142,90 @@ public partial class BarWindow : Window
             WindowTracker.Toggle(w.Handle, _lastForeground);
     }
 
-    private void CloseWindow_Click(object sender, RoutedEventArgs e)
+    // ------------------------------------------------------------ clic molette : fermer
+
+    private OpenWindow? _middleDown;
+
+    private void Window_MiddleDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is OpenWindow w)
-            PostMessage(w.Handle, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
+        _middleDown = (sender as FrameworkElement)?.DataContext as OpenWindow;
+        e.Handled = true;
+    }
+
+    private void Window_MiddleUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
+        // On ferme seulement si le bouton est relâché sur la même icône (comme Windows)
+        if ((sender as FrameworkElement)?.DataContext is OpenWindow w && w == _middleDown)
+            WindowTracker.Close(w.Handle);
+        _middleDown = null;
+        e.Handled = true;
+    }
+
+    // ------------------------------------------------------------ clic droit : menu complet
+
+    private void Window_MenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement el || el.DataContext is not OpenWindow w || el.ContextMenu is not ContextMenu menu) return;
+        menu.Items.Clear();
+        var h = w.Handle;
+        var exe = WindowTracker.ProcessPath(h);
+        var aumid = WindowTracker.AppUserModelId(h);
+        var lib = App.Current.Library;
+        var app = lib.FindApp(exe, aumid);
+        var appName = app?.Name ?? (exe != null ? FileVersionInfo.GetVersionInfo(exe).FileDescription : null);
+        if (string.IsNullOrWhiteSpace(appName)) appName = exe != null ? System.IO.Path.GetFileNameWithoutExtension(exe) : w.Title;
+
+        MenuItem Item(string header, string glyph, Action action, bool enabled = true)
+        {
+            var m = new MenuItem
+            {
+                Header = header, IsEnabled = enabled,
+                Icon = new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 14, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+            };
+            m.Click += (_, _) =>
+            {
+                try { action(); }
+                catch (Exception ex) { App.Log(ex); }
+            };
+            menu.Items.Add(m);
+            return m;
+        }
+
+        // L'appli : nouvelle fenêtre, dock, Mes applis
+        if (exe != null || aumid != null || app != null)
+            Item($"Nouvelle fenêtre de {appName}", "", () => LaunchNew(app, exe, aumid));
+        if (app != null)
+        {
+            bool docked = lib.InDock(app);
+            Item(docked ? "Retirer du dock" : "Épingler au dock", docked ? "" : "", () => lib.SetInDock(app, !docked));
+            Item(app.IsHome ? "Retirer de Mes applis" : "Ajouter à Mes applis", app.IsHome ? "" : "", () => lib.SetHome(app, !app.IsHome));
+        }
+        if (exe != null)
+            Item("Ouvrir l'emplacement du fichier", "", () => Process.Start("explorer.exe", $"/select,\"{exe}\""));
+        menu.Items.Add(new Separator());
+
+        // La fenêtre
+        bool min = WindowTracker.IsMinimized(h), max = WindowTracker.IsMaximized(h);
+        Item("Restaurer", "", () => WindowTracker.Restore(h), min || max);
+        Item("Réduire", "", () => WindowTracker.Minimize(h), !min);
+        Item("Agrandir", "", () => WindowTracker.Maximize(h), !max);
+        menu.Items.Add(new Separator());
+
+        // Fermer : cette fenêtre, ou toutes celles de l'appli
+        var siblings = exe == null ? new List<OpenWindow>() : _windows.Where(o => string.Equals(WindowTracker.ProcessPath(o.Handle), exe, StringComparison.OrdinalIgnoreCase)).ToList();
+        Item("Fermer la fenêtre", "", () => WindowTracker.Close(h));
+        if (siblings.Count > 1)
+            Item($"Fermer les {siblings.Count} fenêtres", "", () => { foreach (var s in siblings) WindowTracker.Close(s.Handle); });
+    }
+
+    /// <summary>Ouvre une nouvelle fenêtre de l'appli (comme Maj+clic dans la barre Windows).</summary>
+    private static void LaunchNew(Models.AppItem? app, string? exe, string? aumid)
+    {
+        if (app != null) { App.Current.Library.Launch(app); return; }
+        if (!string.IsNullOrEmpty(aumid)) { Process.Start("explorer.exe", @"shell:AppsFolder\" + aumid); return; }
+        if (exe != null) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = System.IO.Path.GetDirectoryName(exe) });
     }
 
     // ------------------------------------------------------------ horloge, réseau, batterie
@@ -192,4 +272,19 @@ public partial class BarWindow : Window
     private void WinSettings_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("ms-settings:") { UseShellExecute = true });
     private void TaskMgr_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
     private void Quit_Click(object sender, RoutedEventArgs e) => App.Current.Quit();
+}
+
+public partial class BarWindow
+{
+    /// <summary>Pour le mode test : le menu clic droit de chaque fenêtre ouverte, en texte.</summary>
+    internal IEnumerable<string> TestWindowMenus()
+    {
+        foreach (var w in _windows.Take(4))
+        {
+            var holder = new Button { DataContext = w, ContextMenu = new ContextMenu() };
+            Window_MenuOpening(holder, null!);
+            var items = holder.ContextMenu.Items.OfType<MenuItem>().Select(m => (m.IsEnabled ? "" : "(grisé) ") + m.Header);
+            yield return $"[{w.Title}] " + string.Join(" | ", items);
+        }
+    }
 }

@@ -113,17 +113,40 @@ public partial class App : Application
             log.AppendLine($"Écran : {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
             log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
             log.AppendLine($"Barre : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}");
+            foreach (var line in _bar!.TestWindowMenus()) log.AppendLine("Menu barre " + line);
             log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");
-            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabApps")).IsChecked = true;
-            await Task.Delay(1000);
-            Snap(_desktop, "1-bureau-mesapplis");
-            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabAll")).IsChecked = true;
-            await Task.Delay(1000);
-            Snap(_desktop, "1b-toutes-applis");
             Snap(_bar, "0-barre");
-            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabGames")).IsChecked = true;
+            Snap(_desktop, "1-accueil");
+            // Widgets de démonstration (retirés à la fin du test)
+            var before = Settings.Widgets.Select(w => w.Id).ToHashSet();
+            if (Settings.Widgets.Count == 0)
+            {
+                _desktop.TestAddWidget("music", "m");
+                _desktop.TestAddWidget("calendar", "s");
+                _desktop.TestAddWidget("system", "m");
+                _desktop.TestAddWidget("games", "l");
+                _desktop.TestAddWidget("note", "s");
+                _desktop.TestAddWidget("weather", "m");
+            }
             await Task.Delay(1500);
-            Snap(_desktop, "2-bureau-jeux");
+            Snap(_desktop, "1b-disposition");
+            _desktop.TestStopEditing();
+            await Task.Delay(800);
+            Snap(_desktop, "1c-widgets");
+            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabApps")).IsChecked = true;
+            _desktop.Expand(focusSearch: false);
+            await Task.Delay(170);
+            Snap(_desktop, "2a-depliage-en-cours");
+            await Task.Delay(1200);
+            Snap(_desktop, "2b-panneau-mesapplis");
+            ((System.Windows.Controls.RadioButton)_desktop.FindName("TabGames")).IsChecked = true;
+            await Task.Delay(1200);
+            Snap(_desktop, "2c-panneau-jeux");
+            _desktop.Collapse();
+            await Task.Delay(250);
+            Snap(_desktop, "2d-repliage-en-cours");
+            await Task.Delay(800);
+            _desktop.TestRemoveWidgets(Settings.Widgets.Where(w => !before.Contains(w.Id)).Select(w => w.Id).ToList());
             OpenGameMenu();
             await Task.Delay(3000);
             Snap(_gameMenu!, "3-menu-jeux");

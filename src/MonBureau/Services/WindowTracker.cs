@@ -97,4 +97,64 @@ public static class WindowTracker
         foreach (var (h, _) in Enumerate())
             if (!IsIconic(h)) ShowWindow(h, SW_MINIMIZE);
     }
+    // ------------------------------------------------------------ infos et actions sur une fenêtre
+
+    public static string? ProcessPath(IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        return GetProcessPath(pid);
+    }
+
+    /// <summary>Identifiant d'appli (AppUserModelID) que la fenêtre déclare, s'il y en a un.</summary>
+    public static string? AppUserModelId(IntPtr hwnd)
+    {
+        try
+        {
+            var iid = typeof(IPropertyStore).GUID;
+            if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == null) return null;
+            try
+            {
+                var key = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+                if (store.GetValue(ref key, out var pv) != 0) return null;
+                try { return pv.vt == 31 /* VT_LPWSTR */ ? System.Runtime.InteropServices.Marshal.PtrToStringUni(pv.p) : null; }
+                finally { PropVariantClear(ref pv); }
+            }
+            finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(store); }
+        }
+        catch { return null; }
+    }
+
+    public static bool IsMinimized(IntPtr hwnd) => IsIconic(hwnd);
+    public static bool IsMaximized(IntPtr hwnd) => IsZoomed(hwnd);
+
+    public static void Minimize(IntPtr hwnd) => ShowWindow(hwnd, SW_MINIMIZE);
+    public static void Maximize(IntPtr hwnd) { ShowWindow(hwnd, 3 /* SW_MAXIMIZE */); SetForegroundWindow(hwnd); }
+    public static void Restore(IntPtr hwnd) { ShowWindow(hwnd, SW_RESTORE); SetForegroundWindow(hwnd); }
+    public static void Close(IntPtr hwnd) => PostMessage(hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Interface)] out IPropertyStore store);
+
+    [System.Runtime.InteropServices.DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant pv);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)]
+    private struct PropertyKey { public Guid fmtid; public uint pid; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PropVariant { public ushort vt; public ushort r1, r2, r3; public IntPtr p; public IntPtr p2; }
+
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),
+     System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        [System.Runtime.InteropServices.PreserveSig] int GetCount(out uint c);
+        [System.Runtime.InteropServices.PreserveSig] int GetAt(uint i, out PropertyKey k);
+        [System.Runtime.InteropServices.PreserveSig] int GetValue(ref PropertyKey k, out PropVariant v);
+        [System.Runtime.InteropServices.PreserveSig] int SetValue(ref PropertyKey k, ref PropVariant v);
+        [System.Runtime.InteropServices.PreserveSig] int Commit();
+    }
 }

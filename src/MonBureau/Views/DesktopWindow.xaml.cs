@@ -43,6 +43,8 @@ public partial class DesktopWindow : Window
         Tick();
         LoadWallpaper();
         RestoreChoices();
+        InitDock();
+        InitWidgets();
         Lib.Changed += () => Dispatcher.BeginInvoke(Refresh);
         _ready = true;
         Refresh();
@@ -84,6 +86,7 @@ public partial class DesktopWindow : Window
         Height = SystemParameters.PrimaryScreenHeight;
         double under = Math.Max(0, SystemParameters.PrimaryScreenHeight - wa.Bottom);
         Body.Margin = new Thickness(SafeArea.Side(40), 34, SafeArea.Side(40), 18 + under);
+        WidgetLayer.Margin = ZoneLayer.Margin = new Thickness(24, 24, 24, 24 + under);
     }
 
     private void Tick()
@@ -170,6 +173,7 @@ public partial class DesktopWindow : Window
     private void Refresh()
     {
         if (!_ready) return;
+        RefreshDock();
         bool games = S.DesktopTab == "games";
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -215,11 +219,12 @@ public partial class DesktopWindow : Window
             if (S.DesktopTab == "games" && _shownGames.Count > 0) Lib.Launch(_shownGames[0]);
             else if (S.DesktopTab != "games" && _shownApps.Count > 0) Lib.Launch(_shownApps[0]);
             SearchBox.Clear();
+            Collapse();
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
-            SearchBox.Clear();
+            if (SearchBox.Text.Length > 0) SearchBox.Clear(); else Collapse();
             e.Handled = true;
         }
     }
@@ -227,7 +232,9 @@ public partial class DesktopWindow : Window
     /// <summary>Taper n'importe où sur le bureau lance la recherche.</summary>
     private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (SearchBox.IsKeyboardFocused || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return;
+        if (SearchBox.IsKeyboardFocused || _editing || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return;
+        if (Keyboard.FocusedElement is TextBox) return; // saisie dans un widget (note, ville…)
+        Expand(focusSearch: true);
         SearchBox.Focus();
         SearchBox.AppendText(e.Text);
         SearchBox.CaretIndex = SearchBox.Text.Length;
@@ -236,7 +243,10 @@ public partial class DesktopWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && SearchBox.Text.Length > 0) SearchBox.Clear();
+        if (e.Key != Key.Escape) return;
+        if (SearchBox.Text.Length > 0) SearchBox.Clear();
+        else if (_expanded) Collapse();
+        else if (_editing) StopEditing();
     }
 
     // ------------------------------------------------------------ actions sur les applis
@@ -245,13 +255,14 @@ public partial class DesktopWindow : Window
 
     private void App_Click(object sender, RoutedEventArgs e)
     {
-        if (Item<AppItem>(sender) is AppItem a) Lib.Launch(a);
+        if (Item<AppItem>(sender) is AppItem a) { Lib.Launch(a); Collapse(); }
     }
 
     private void AppMenu_Opened(object sender, RoutedEventArgs e)
     {
         if (sender is not ContextMenu menu || menu.DataContext is not AppItem a) return;
         ((MenuItem)menu.Items[1]).Header = a.IsHome ? "Retirer de Mes applis" : "Ajouter à Mes applis";
+        ((MenuItem)menu.Items[2]).Header = Lib.InDock(a) ? "Retirer du dock" : "Ajouter au dock";
     }
 
     private void AppHome_Click(object sender, RoutedEventArgs e)
@@ -273,7 +284,7 @@ public partial class DesktopWindow : Window
 
     private void Game_Click(object sender, RoutedEventArgs e)
     {
-        if (Item<GameItem>(sender) is GameItem g) Lib.Launch(g);
+        if (Item<GameItem>(sender) is GameItem g) { Lib.Launch(g); Collapse(); }
     }
 
     private void GameMenu_Opened(object sender, RoutedEventArgs e)

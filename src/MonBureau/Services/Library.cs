@@ -248,6 +248,7 @@ public sealed class Library
         }
 
         foreach (var a in apps) a.IsHome = IsHome(a);
+        RebuildDock();
         Apps = apps;
         Games = games;
         Changed?.Invoke();
@@ -313,6 +314,81 @@ public sealed class Library
         Settings.CustomCovers.Remove(id);
         Settings.Save();
         Rebuild();
+    }
+
+    // ------------------------------------------------------------ dock
+
+    private static readonly string[] DefaultDock = { "Google Chrome", "Claude", "Apple Music", "Discord" };
+
+    /// <summary>Les applis du dock, dans l'ordre.</summary>
+    public List<AppItem> Dock { get; private set; } = new();
+
+    private void RebuildDock()
+    {
+        if (AllApps.Count == 0) { Dock = new(); return; }
+        // Tant que le dock n'a pas été modifié à la main, il suit la liste par défaut (une appli installée plus tard y apparaît)
+        if (Settings.DockApps == null || !Settings.DockEdited)
+        {
+            var ids = DefaultDock
+                .Select(n => AllApps.FirstOrDefault(a => string.Equals(a.Name, n, StringComparison.OrdinalIgnoreCase))?.Id)
+                .OfType<string>().ToList();
+            if (Settings.DockApps == null || !ids.SequenceEqual(Settings.DockApps)) { Settings.DockApps = ids; Settings.Save(); }
+        }
+        var byId = AllApps.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+        Dock = Settings.DockApps.Select(id => byId.GetValueOrDefault(id)).OfType<AppItem>().ToList();
+    }
+
+    public bool InDock(AppItem a) => Settings.DockApps?.Contains(a.Id) == true;
+
+    public void SetInDock(AppItem a, bool inDock)
+    {
+        Settings.DockEdited = true;
+        Settings.DockApps ??= new();
+        Settings.DockApps.Remove(a.Id);
+        if (inDock) Settings.DockApps.Add(a.Id);
+        Settings.Save();
+        Rebuild();
+    }
+
+    /// <summary>Déplace une appli du dock vers la gauche (-1) ou la droite (+1).</summary>
+    public void MoveInDock(AppItem a, int dir)
+    {
+        Settings.DockEdited = true;
+        var list = Settings.DockApps;
+        int i = list?.IndexOf(a.Id) ?? -1;
+        if (list == null || i < 0) return;
+        int j = Math.Clamp(i + dir, 0, list.Count - 1);
+        (list[i], list[j]) = (list[j], list[i]);
+        Settings.Save();
+        Rebuild();
+    }
+
+    /// <summary>Retrouve l'appli du menu Démarrer qui correspond à une fenêtre ouverte.</summary>
+    public AppItem? FindApp(string? exePath, string? appUserModelId)
+    {
+        if (exePath == null && appUserModelId == null) return null;
+        foreach (var a in AllApps)
+        {
+            if (appUserModelId != null && string.Equals(a.AppPath, appUserModelId, StringComparison.OrdinalIgnoreCase)) return a;
+            if (exePath == null) continue;
+            // Appli du Microsoft Store : « Famille_éditeur!App » ↔ ...\WindowsApps\Famille_version_archi__éditeur\...
+            int bang = a.AppPath.IndexOf('!');
+            if (bang > 0)
+            {
+                var family = a.AppPath[..bang];
+                int us = family.LastIndexOf('_');
+                if (us > 0 && exePath.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dir = exePath.Split('\\').SkipWhile(p => !p.Equals("WindowsApps", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? "";
+                    if (dir.StartsWith(family[..us] + "_", StringComparison.OrdinalIgnoreCase) && dir.EndsWith("__" + family[(us + 1)..], StringComparison.OrdinalIgnoreCase))
+                        return a;
+                }
+                continue;
+            }
+            var target = KnownFolders.Resolve(a.AppPath) ?? (Path.IsPathRooted(a.AppPath) ? a.AppPath : null);
+            if (target != null && string.Equals(target, exePath, StringComparison.OrdinalIgnoreCase)) return a;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------ « Mes applis »

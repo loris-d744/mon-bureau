@@ -30,6 +30,10 @@ public sealed class AppItem : Observable
     public string? SourceGameId { get; init; }
     public string HideId => SourceGameId ?? Id;
 
+    private bool _running;
+    /// <summary>Une fenêtre de cette appli est ouverte (point sous l'icône du dock).</summary>
+    public bool IsRunning { get => _running; set => Set(ref _running, value); }
+
     /// <summary>Affichée dans « Mes applis ».</summary>
     public bool IsHome { get; set; }
 

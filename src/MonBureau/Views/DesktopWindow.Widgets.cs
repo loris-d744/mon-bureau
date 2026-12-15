@@ -1,0 +1,451 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using MonBureau.Services;
+
+namespace MonBureau.Views;
+
+/// <summary>
+/// Widgets posés librement sur le bureau. Ils ne peuvent pas chevaucher l'heure, le dock,
+/// les boutons du haut, ni un autre widget : une position refusée revient en place avec un ressort.
+/// </summary>
+public partial class DesktopWindow
+{
+    private const double Snap = 10, Gap = 14;
+    private readonly List<WidgetHost> _hosts = new();
+    private bool _editing;
+
+    private void InitWidgets()
+    {
+        Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, LoadWidgets);
+    }
+
+    private void LoadWidgets()
+    {
+        foreach (var cfg in S.Widgets.ToList())
+        {
+            if (Widget.KindOf(cfg.Type) is not WidgetKind kind) { S.Widgets.Remove(cfg); continue; }
+            if (!kind.Sizes.Contains(cfg.Size)) cfg.Size = kind.DefaultSize;
+            AddHost(kind.Create(cfg));
+        }
+        // Une position devenue invalide (écran différent, heure plus grande…) : on cherche une place libre.
+        foreach (var h in _hosts)
+        {
+            var r = RectOf(h, h.Config.X, h.Config.Y);
+            if (!IsFree(r, h) && FindFreeSpot(h.PixelSize, Center(r), h) is Point p) Place(h, p.X, p.Y, save: false);
+        }
+        S.Save();
+    }
+
+    private WidgetHost AddHost(Widget w)
+    {
+        var host = new WidgetHost(w);
+        host.RemoveRequested += RemoveWidget;
+        host.MouseLeftButtonDown += Widget_MouseDown;
+        host.MouseMove += Widget_MouseMove;
+        host.MouseLeftButtonUp += Widget_MouseUp;
+        host.ContextMenuOpening += Widget_ContextMenuOpening;
+        host.ContextMenu = new ContextMenu();
+        Canvas.SetLeft(host, w.Config.X);
+        Canvas.SetTop(host, w.Config.Y);
+        WidgetLayer.Children.Add(host);
+        _hosts.Add(host);
+        host.SetEditing(_editing);
+        return host;
+    }
+
+    // ------------------------------------------------------------ zones occupées
+
+    private Rect Bounds => new(0, 0, WidgetLayer.ActualWidth, WidgetLayer.ActualHeight);
+
+    private Rect BoundsOf(FrameworkElement e, double margin)
+    {
+        var r = e.TransformToVisual(WidgetLayer).TransformBounds(new Rect(e.RenderSize));
+        r.Inflate(margin, margin);
+        return r;
+    }
+
+    /// <summary>Les éléments du bureau que les widgets ne doivent jamais recouvrir.</summary>
+    private List<(Rect rect, string label)> Zones()
+    {
+        var dock = DockRect();
+        dock.Inflate(22, 22);
+        return new()
+        {
+            (BoundsOf(ClockPanel, 20), "Heure"),
+            (BoundsOf(TopButtons, 14), ""),
+            (dock, "Dock"),
+        };
+    }
+
+    private static Rect RectOf(WidgetHost h, double x, double y) => new(new Point(x, y), h.PixelSize);
+    private static Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+
+    private bool IsFree(Rect r, WidgetHost? self)
+    {
+        if (r.Left < 0 || r.Top < 0 || r.Right > Bounds.Width || r.Bottom > Bounds.Height) return false;
+        if (Zones().Any(z => z.rect.IntersectsWith(r))) return false;
+        foreach (var h in _hosts)
+        {
+            if (h == self) continue;
+            var o = RectOf(h, h.Config.X, h.Config.Y);
+            o.Inflate(Gap, Gap);
+            if (o.IntersectsWith(r)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>La place libre la plus proche du point voulu.</summary>
+    private Point? FindFreeSpot(Size size, Point near, WidgetHost? self)
+    {
+        Point? best = null;
+        double bestDist = double.MaxValue;
+        for (double y = 0; y + size.Height <= Bounds.Height; y += 20)
+            for (double x = 0; x + size.Width <= Bounds.Width; x += 20)
+            {
+                var r = new Rect(new Point(x, y), size);
+                double d = (Center(r) - near).LengthSquared;
+                if (d >= bestDist || !IsFree(r, self)) continue;
+                best = new Point(x, y);
+                bestDist = d;
+            }
+        return best;
+    }
+
+    /// <summary>Endroit préféré pour un nouveau widget : sous l'heure, au centre.</summary>
+    private Point PreferredSpot(Size size)
+    {
+        var clock = BoundsOf(ClockPanel, 20);
+        return new Point(clock.X + clock.Width / 2, clock.Bottom + Gap + size.Height / 2);
+    }
+
+    private void Place(WidgetHost h, double x, double y, bool save = true, bool animate = false)
+    {
+        h.Config.X = x;
+        h.Config.Y = y;
+        if (animate)
+        {
+            var ease = new SpringEase { Damping = 7.5, Frequency = 12 };
+            AnimateTo(h, Canvas.LeftProperty, x, ease);
+            AnimateTo(h, Canvas.TopProperty, y, ease);
+        }
+        else
+        {
+            h.BeginAnimation(Canvas.LeftProperty, null);
+            h.BeginAnimation(Canvas.TopProperty, null);
+            Canvas.SetLeft(h, x);
+            Canvas.SetTop(h, y);
+        }
+        if (save) S.Save();
+    }
+
+    private static void AnimateTo(UIElement el, DependencyProperty p, double to, IEasingFunction ease)
+    {
+        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        a.Completed += (_, _) => el.SetValue(p, to);
+        el.SetValue(p, to);
+        el.BeginAnimation(p, a);
+    }
+
+    // ------------------------------------------------------------ ajout, retrait, taille
+
+    private void AddWidget_Click(object sender, RoutedEventArgs e) => ShowGallery();
+
+    private void AddWidget(WidgetKind kind)
+    {
+        var cfg = new WidgetConfig { Type = kind.Type, Size = kind.DefaultSize };
+        var size = Widget.SizeOf(cfg.Size);
+        if (FindFreeSpot(size, PreferredSpot(size), null) is not Point p)
+        {
+            MessageBox.Show(this, "Il n'y a plus de place libre pour ce widget.\nRetire ou réduis un widget, puis réessaie.", "MonBureau");
+            return;
+        }
+        cfg.X = p.X;
+        cfg.Y = p.Y;
+        S.Widgets.Add(cfg);
+        S.Save();
+        var host = AddHost(kind.Create(cfg));
+        host.Opacity = 0;
+        host.RenderTransformOrigin = new Point(0.5, 0.5);
+        var scale = new ScaleTransform(0.85, 0.85);
+        host.RenderTransform = scale;
+        var pop = new DoubleAnimation(1, TimeSpan.FromMilliseconds(520)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 11 } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        host.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
+        StartEditing();
+    }
+
+    private void RemoveWidget(WidgetHost h)
+    {
+        h.Widget.Dispose();
+        _hosts.Remove(h);
+        WidgetLayer.Children.Remove(h);
+        S.Widgets.Remove(h.Config);
+        S.Save();
+    }
+
+    private void Resize(WidgetHost h, string size)
+    {
+        if (h.Config.Size == size) return;
+        var old = h.Config.Size;
+        h.Config.Size = size;
+        var r = RectOf(h, h.Config.X, h.Config.Y);
+        if (!IsFree(r, h))
+        {
+            if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) { h.Config.X = p.X; h.Config.Y = p.Y; }
+            else
+            {
+                h.Config.Size = old;
+                MessageBox.Show(this, "Pas assez de place pour agrandir ce widget ici.", "MonBureau");
+                return;
+            }
+        }
+        h.ApplySize();
+        h.Rebuild();
+        Place(h, h.Config.X, h.Config.Y, animate: true);
+    }
+
+    private void Widget_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not WidgetHost h) return;
+        var menu = h.ContextMenu!;
+        menu.Items.Clear();
+        var kind = Widget.KindOf(h.Config.Type)!;
+        var sizeMenu = new MenuItem { Header = "Taille" };
+        foreach (var (code, label) in new[] { ("s", "Petite"), ("m", "Moyenne"), ("l", "Grande") })
+        {
+            if (!kind.Sizes.Contains(code)) continue;
+            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = h.Config.Size == code };
+            item.Click += (_, _) => Resize(h, code);
+            sizeMenu.Items.Add(item);
+        }
+        menu.Items.Add(sizeMenu);
+        foreach (var extra in h.Widget.MenuItems()) menu.Items.Add(extra);
+        menu.Items.Add(new Separator());
+        var arrange = new MenuItem { Header = _editing ? "Terminer la disposition" : "Disposer les widgets" };
+        arrange.Click += (_, _) => { if (_editing) StopEditing(); else StartEditing(); };
+        menu.Items.Add(arrange);
+        var remove = new MenuItem { Header = "Retirer le widget" };
+        remove.Click += (_, _) => RemoveWidget(h);
+        menu.Items.Add(remove);
+    }
+
+    // ------------------------------------------------------------ mode disposition
+
+    private void DoneEditing_Click(object sender, RoutedEventArgs e) => StopEditing();
+
+    private void StartEditing()
+    {
+        if (_expanded) Collapse();
+        _editing = true;
+        EditBar.Visibility = Visibility.Visible;
+        foreach (var h in _hosts) h.SetEditing(true);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, DrawZones);
+    }
+
+    private void StopEditing()
+    {
+        _editing = false;
+        EditBar.Visibility = Visibility.Hidden; // garde sa place : la zone de l'heure ne change pas de taille
+        ZoneLayer.Visibility = Visibility.Collapsed;
+        foreach (var h in _hosts) h.SetEditing(false);
+        S.Save();
+    }
+
+    /// <summary>Montre les zones réservées en pointillés.</summary>
+    private void DrawZones()
+    {
+        ZoneLayer.Children.Clear();
+        foreach (var (rect, label) in Zones())
+        {
+            var shape = new Rectangle
+            {
+                Width = rect.Width, Height = rect.Height, RadiusX = 22, RadiusY = 22,
+                Stroke = new SolidColorBrush(Color.FromArgb(0x70, 255, 255, 255)), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 6, 5 },
+                Fill = new SolidColorBrush(Color.FromArgb(0x12, 255, 255, 255)),
+            };
+            Canvas.SetLeft(shape, rect.X);
+            Canvas.SetTop(shape, rect.Y);
+            ZoneLayer.Children.Add(shape);
+            if (label.Length == 0) continue;
+            var text = new TextBlock { Text = label, FontSize = 13, Foreground = new SolidColorBrush(Color.FromArgb(0xA0, 255, 255, 255)) };
+            Canvas.SetLeft(text, rect.X + 14);
+            Canvas.SetTop(text, rect.Y + 8);
+            ZoneLayer.Children.Add(text);
+        }
+        ZoneLayer.Visibility = Visibility.Visible;
+    }
+
+    // ------------------------------------------------------------ glisser-déposer
+
+    private WidgetHost? _drag;
+    private Point _grab, _origin;
+
+    private void Widget_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_editing || sender is not WidgetHost h || e.OriginalSource is DependencyObject d && IsInButton(d)) return;
+        _drag = h;
+        _grab = e.GetPosition(h);
+        _origin = new Point(h.Config.X, h.Config.Y);
+        Panel.SetZIndex(h, 10);
+        h.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private static bool IsInButton(DependencyObject d)
+    {
+        for (var p = d; p != null; p = VisualTreeHelper.GetParent(p))
+            if (p is Button) return true;
+        return false;
+    }
+
+    private void Widget_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_drag == null || sender != _drag) return;
+        var p = e.GetPosition(WidgetLayer);
+        double x = Math.Round((p.X - _grab.X) / Snap) * Snap;
+        double y = Math.Round((p.Y - _grab.Y) / Snap) * Snap;
+        x = Math.Clamp(x, 0, Math.Max(0, Bounds.Width - _drag.PixelSize.Width));
+        y = Math.Clamp(y, 0, Math.Max(0, Bounds.Height - _drag.PixelSize.Height));
+        _drag.BeginAnimation(Canvas.LeftProperty, null);
+        _drag.BeginAnimation(Canvas.TopProperty, null);
+        Canvas.SetLeft(_drag, x);
+        Canvas.SetTop(_drag, y);
+        _drag.SetInvalid(!IsFree(RectOf(_drag, x, y), _drag));
+    }
+
+    private void Widget_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_drag == null || sender != _drag) return;
+        var h = _drag;
+        _drag = null;
+        h.ReleaseMouseCapture();
+        Panel.SetZIndex(h, 0);
+        double x = Canvas.GetLeft(h), y = Canvas.GetTop(h);
+        h.SetInvalid(false);
+        if (IsFree(RectOf(h, x, y), h)) Place(h, x, y);
+        else Place(h, _origin.X, _origin.Y, save: false, animate: true); // retour en place avec un ressort
+        e.Handled = true;
+    }
+
+    // ------------------------------------------------------------ clic droit sur le bureau
+
+    private void Root_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        // Seulement sur le fond (pas sur un widget, le dock ou un bouton)
+        if (e.OriginalSource != Wallpaper && e.OriginalSource != Root && e.OriginalSource != WidgetLayer && e.OriginalSource is not Rectangle) return;
+        if (_expanded) return;
+        var menu = new ContextMenu();
+        void Add(string header, Action a)
+        {
+            var m = new MenuItem { Header = header };
+            m.Click += (_, _) => a();
+            menu.Items.Add(m);
+        }
+        Add("Ajouter un widget…", ShowGallery);
+        if (_hosts.Count > 0) Add(_editing ? "Terminer la disposition" : "Disposer les widgets", () => { if (_editing) StopEditing(); else StartEditing(); });
+        menu.Items.Add(new Separator());
+        Add("Toutes les applis et les jeux", () => Expand(focusSearch: false));
+        Add("Paramètres de MonBureau", App.Current.OpenSettings);
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void Root_LeftDown(object sender, MouseButtonEventArgs e)
+    {
+        // Un clic sur le fond rend le clavier au bureau (pour taper une recherche)
+        if (e.OriginalSource == Wallpaper || e.OriginalSource is Rectangle) Keyboard.Focus(this);
+    }
+
+    // ------------------------------------------------------------ galerie des widgets
+
+    private Grid? _gallery;
+
+    private void ShowGallery()
+    {
+        if (_gallery != null) return;
+        if (_expanded) Collapse();
+        var scrim = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0)) };
+        var cards = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 3 * 268 };
+        foreach (var kind in Widget.Kinds)
+        {
+            var card = new Button { Style = (Style)FindResource("Flat"), Width = 252, Height = 168, Margin = new Thickness(8), ToolTip = kind.Description };
+            card.Content = new Border
+            {
+                Width = 252, Height = 168, CornerRadius = new CornerRadius(20), Padding = new Thickness(18),
+                Background = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), BorderThickness = new Thickness(1),
+                Child = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = kind.Glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 30, Foreground = (Brush)FindResource("Accent") },
+                        new TextBlock { Text = kind.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 4), Foreground = Brushes.White },
+                        new TextBlock { Text = kind.Description, FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("TextDim") },
+                    },
+                },
+            };
+            card.Click += (_, _) => { CloseGallery(); AddWidget(kind); };
+            cards.Children.Add(card);
+        }
+        var close = new Button { Style = (Style)FindResource("GlassButton"), Padding = new Thickness(14, 10, 14, 10), HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Fermer (Échap)" };
+        close.Content = new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15 };
+        close.Click += (_, _) => CloseGallery();
+        var head = new Grid { Margin = new Thickness(8, 0, 8, 16) };
+        head.Children.Add(new TextBlock { Text = "Ajouter un widget", FontSize = 26, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(close);
+        var glass = new Glass { CornerRadius = 32, Tint = 1.6, Body = new StackPanel { Margin = new Thickness(28), Children = { head, cards } } };
+        var panel = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 50, ShadowDepth = 12, Direction = 270, Opacity = 0.45 },
+            Children = { glass },
+        };
+        _gallery = new Grid { Children = { scrim, panel } };
+        scrim.MouseLeftButtonDown += (_, _) => CloseGallery();
+        Root.Children.Add(_gallery);
+
+        panel.RenderTransformOrigin = new Point(0.5, 0.5);
+        var scale = new ScaleTransform(0.9, 0.9);
+        panel.RenderTransform = scale;
+        var pop = new DoubleAnimation(1, TimeSpan.FromMilliseconds(560)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 10 } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        _gallery.Opacity = 0;
+        _gallery.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
+        _gallery.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { CloseGallery(); e.Handled = true; } };
+        _gallery.Focusable = true;
+        _gallery.Focus();
+    }
+
+    private void CloseGallery()
+    {
+        if (_gallery == null) return;
+        Root.Children.Remove(_gallery);
+        _gallery = null;
+        Keyboard.Focus(this);
+    }
+}
+
+public partial class DesktopWindow
+{
+    // ------------------------------------------------------------ pour le mode test (--capture)
+
+    internal void TestAddWidget(string type, string? size = null)
+    {
+        if (Widget.KindOf(type) is not WidgetKind kind) return;
+        AddWidget(size == null ? kind : kind with { DefaultSize = size });
+    }
+
+    internal void TestStopEditing() => StopEditing();
+
+    internal void TestRemoveWidgets(IEnumerable<string> ids)
+    {
+        foreach (var h in _hosts.Where(h => ids.Contains(h.Config.Id)).ToList()) RemoveWidget(h);
+    }
+}

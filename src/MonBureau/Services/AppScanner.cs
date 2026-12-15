@@ -25,7 +25,7 @@ public static class AppScanner
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (dynamic item in folder.Items())
         {
-            string name = item.Name;
+            string name = ((string)item.Name).Replace('\u00A0', ' ').Trim(); // certains noms (Apple Music) ont une espace insécable
             string path = item.Path;
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(path)) continue;
             var lower = name.ToLowerInvariant();
