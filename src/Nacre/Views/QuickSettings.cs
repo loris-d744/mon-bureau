@@ -385,13 +385,17 @@ internal static class ModernNightLight
         IntPtr hook = IntPtr.Zero;
         if (!wasOpen)
         {
+            // Le cadre de la fenêtre (le contenu, lui, ne doit pas être touché : la page ne répondrait plus)
             proc = (_, _, h, obj, _, _, _) =>
             {
                 if (obj != 0 || h == IntPtr.Zero || hidden.Contains(h) || ClassOf(h) != "ApplicationFrameWindow") return;
-                SetWindowLong(h, -20 /* GWL_EXSTYLE */, GetWindowLong(h, -20) | 0x80000 /* WS_EX_LAYERED */);
+                // Transparente (rien n'est dessiné) et « fenêtre d'outil » (pas d'icône dans le dock)
+                SetWindowLong(h, -20 /* GWL_EXSTYLE */, GetWindowLong(h, -20) | 0x80000 /* WS_EX_LAYERED */ | 0x80 /* WS_EX_TOOLWINDOW */);
                 SetLayeredWindowAttributes(h, 0, 0, 2 /* LWA_ALPHA */);
                 hidden.Add(h);
+                Nacre.Services.WindowTracker.Ignore(h, true);
             };
+            Thread.CurrentThread.Priority = ThreadPriority.Highest;
             hook = SetWinEventHook(0x8000 /* OBJECT_CREATE */, 0x8002 /* OBJECT_SHOW */, IntPtr.Zero, proc, 0, 0, 0);
         }
         LockSetForegroundWindow(1); // le volet de Nacre garde la main
@@ -403,8 +407,13 @@ internal static class ModernNightLight
             GC.KeepAlive(proc);
             // Une autre appli ouverte au même moment : on lui rend son apparence
             var settings = FindSettings();
+            // Sécurité : jamais de fenêtre invisible laissée ouverte
+            if (settings == IntPtr.Zero && hidden.Count == 1) PostMessage(hidden[0], 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
             foreach (var h in hidden)
-                if (h != settings) SetWindowLong(h, -20, GetWindowLong(h, -20) & ~0x80000);
+                if (h != settings) SetWindowLong(h, -20, GetWindowLong(h, -20) & ~(0x80000 | 0x80));
+            // Le dock ignore ces fenêtres encore un instant, le temps qu'elles disparaissent
+            if (hidden.Count > 0)
+                new Timer(_ => { foreach (var h in hidden) Nacre.Services.WindowTracker.Ignore(h, false); }, null, 3000, Timeout.Infinite);
         }
     }
 
@@ -451,7 +460,9 @@ internal static class ModernNightLight
         do
         {
             while (PeekMessage(out var m, IntPtr.Zero, 0, 0, 1 /* PM_REMOVE */)) { TranslateMessage(ref m); DispatchMessage(ref m); }
-            Thread.Sleep(5);
+            // Réveil immédiat dès qu'un message arrive (création d'une fenêtre à cacher)
+            long left = ms - sw.ElapsedMilliseconds;
+            if (left > 0) MsgWaitForMultipleObjectsEx(0, IntPtr.Zero, (uint)left, 0x04FF /* QS_ALLINPUT */, 0x0004 /* MWMO_INPUTAVAILABLE */);
         } while (sw.ElapsedMilliseconds < ms);
     }
 
@@ -470,6 +481,7 @@ internal static class ModernNightLight
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int i, int v);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
+    [DllImport("user32.dll")] private static extern uint MsgWaitForMultipleObjectsEx(uint count, IntPtr handles, uint ms, uint wake, uint flags);
     [DllImport("user32.dll")] private static extern bool PeekMessage(out Msg m, IntPtr h, uint min, uint max, uint remove);
     [DllImport("user32.dll")] private static extern bool TranslateMessage(ref Msg m);
     [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref Msg m);

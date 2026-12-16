@@ -23,12 +23,21 @@ public static class WindowTracker
     private static readonly Dictionary<IntPtr, ImageSource?> IconCache = new();
     private static readonly uint OwnPid = (uint)Environment.ProcessId;
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, byte> Ignored = new();
+
+    /// <summary>Fenêtres que le dock ne doit pas montrer (ex. la page des Paramètres cachée de l'éclairage nocturne).</summary>
+    public static void Ignore(IntPtr hwnd, bool on)
+    {
+        if (on) Ignored[hwnd] = 0;
+        else Ignored.TryRemove(hwnd, out _);
+    }
+
     public static List<(IntPtr hwnd, string title)> Enumerate()
     {
         var list = new List<(IntPtr, string)>();
         EnumWindows((h, _) =>
         {
-            if (!IsWindowVisible(h)) return true;
+            if (!IsWindowVisible(h) || Ignored.ContainsKey(h)) return true;
             if (GetWindow(h, GW_OWNER) != IntPtr.Zero) return true;
             long ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
             if ((ex & WS_EX_TOOLWINDOW) != 0 && (ex & WS_EX_APPWINDOW) == 0) return true;
