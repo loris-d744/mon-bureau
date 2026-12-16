@@ -20,6 +20,7 @@ public sealed class Library
 
     public event Action? Changed;
     public string? Status { get; private set; }
+    public bool IsLoading => Volatile.Read(ref _loading) == 1;
     private int _loading;
     private HashSet<string> _convertedApps = new();
 

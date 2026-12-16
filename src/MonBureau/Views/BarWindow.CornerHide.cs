@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using MonBureau.Services;
 using static MonBureau.Native.NativeMethods;
 
 namespace MonBureau.Views;
@@ -14,28 +15,64 @@ namespace MonBureau.Views;
 /// </summary>
 public partial class BarWindow
 {
-    private bool _leftAway, _rightAway;
+    /// <summary>État d'un petit dock : rangé ou non, une fenêtre passe dessous, depuis quand la souris est partie.</summary>
+    private sealed class CornerState
+    {
+        public bool Away, Covered;
+        public DateTime LeftAt = DateTime.MaxValue;
+        public readonly TranslateTransform Slide = new();
+    }
+
+    private readonly CornerState _leftState = new(), _rightState = new();
 
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
 
+    /// <summary>Regarde (toutes les 250 ms) si une fenêtre passe sous chaque petit dock.</summary>
+    private void CheckCornersCovered()
+    {
+        bool on = Theme.Current.AutoHideCorners;
+        foreach (var (dock, st) in new[] { (LeftDock, _leftState), (RightDock, _rightState) })
+            st.Covered = on && IsLoaded && dock.ActualWidth > 0 && (WindowUnder(ShownRect(dock, st)) || AppCoversScreen());
+    }
+
+    /// <summary>
+    /// Comme le dock : un petit dock rangé ne ressort que si la souris touche le bas de l'écran juste sous lui,
+    /// et reste tant que la souris est dessus (ou qu'un de ses volets est ouvert).
+    /// </summary>
     private void WatchCorners(CursorPoint c)
     {
         bool menu = AnyMenuOpen();
-        Update(LeftDock, ref _leftAway, menu);
-        Update(RightDock, ref _rightAway, menu || _flyout?.IsOpen == true);
+        int sh = GetSystemMetrics(SM_CYSCREEN);
+        double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Update(LeftDock, _leftState, menu);
+        Update(RightDock, _rightState, menu || _flyout?.IsOpen == true);
 
-        void Update(FrameworkElement dock, ref bool away, bool busy)
+        void Update(FrameworkElement dock, CornerState st, bool busy)
         {
-            if (!IsLoaded || dock.ActualWidth <= 0) { if (away) Bring(dock, ref away); return; }
-            var r = ScreenRect(dock);
-            // La souris dessus, ou tout en bas de l'écran juste sous lui : on le montre
-            bool wanted = busy
-                || c.X >= r.Left - 8 && c.X <= r.Right + 8 && c.Y >= r.Top - 8
-                || !away && dock.IsMouseOver;
-            bool hide = !wanted && WindowUnder(r);
-            if (hide && !away) Send(dock, ref away);
-            else if (!hide && away) Bring(dock, ref away);
+            if (dock.RenderTransform != st.Slide) dock.RenderTransform = st.Slide;
+            if (!IsLoaded || dock.ActualWidth <= 0 || TestFreeze) { if (st.Away) Bring(dock, st); return; }
+            if (!st.Covered) { st.LeftAt = DateTime.MaxValue; if (st.Away) Bring(dock, st); return; }
+            var r = ShownRect(dock, st);
+            bool atEdge = c.Y >= sh - 2 && c.X >= r.Left - 12 * k && c.X <= r.Right + 12 * k;
+            if (st.Away)
+            {
+                if (atEdge) Bring(dock, st);
+                return;
+            }
+            bool stay = busy || atEdge || dock.IsMouseOver
+                || c.X >= r.Left - 40 * k && c.X <= r.Right + 40 * k && c.Y >= r.Top - 24 * k;
+            if (stay) { st.LeftAt = DateTime.MaxValue; return; }
+            if (st.LeftAt == DateTime.MaxValue) st.LeftAt = DateTime.Now;
+            else if ((DateTime.Now - st.LeftAt).TotalMilliseconds > 450) Send(dock, st);
         }
+    }
+
+    /// <summary>La place du petit dock à l'écran quand il est sorti, en pixels.</summary>
+    private Rect ShownRect(FrameworkElement dock, CornerState st)
+    {
+        var r = ScreenRect(dock);
+        r.Offset(0, -st.Slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        return r;
     }
 
     /// <summary>La place du petit dock à l'écran, en pixels.</summary>
@@ -46,19 +83,28 @@ public partial class BarWindow
         return new Rect(a, b);
     }
 
-    private static void Send(FrameworkElement dock, ref bool away)
+    /// <summary>Le petit dock descend hors de l'écran, comme le grand.</summary>
+    private void Send(FrameworkElement dock, CornerState st)
     {
-        away = true;
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160));
-        fade.Completed += (_, _) => { if (dock.Opacity < 0.05) dock.Visibility = Visibility.Hidden; };
-        dock.BeginAnimation(OpacityProperty, fade);
+        st.Away = true;
+        st.LeftAt = DateTime.MaxValue;
+        if (dock == RightDock && _flyout != null) _flyout.IsOpen = false;
+        Glass.Follow(340);
+        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(DockHeight * CornerScale + DockBottom + 30, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+        });
     }
 
-    private static void Bring(FrameworkElement dock, ref bool away)
+    private void Bring(FrameworkElement dock, CornerState st)
     {
-        away = false;
-        dock.Visibility = Visibility.Visible;
-        dock.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
+        st.Away = false;
+        st.LeftAt = DateTime.MaxValue;
+        Glass.Follow(300);
+        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
     }
 
     /// <summary>Une fenêtre d'appli (pas MonBureau, pas le bureau) touche ce rectangle de l'écran.</summary>
@@ -103,7 +149,7 @@ public partial class BarWindow
         dock.Offset(0, -_slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
         dock.Inflate(DockSlot * _fit * dpi, 0);
         yield return dock;
-        foreach (var d in new FrameworkElement[] { LeftDock, RightDock })
-            if (d.ActualWidth > 0) yield return ScreenRect(d);
+        foreach (var (d, st) in new[] { (LeftDock, _leftState), (RightDock, _rightState) })
+            if (d.ActualWidth > 0) yield return ShownRect(d, st);
     }
 }

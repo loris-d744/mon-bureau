@@ -32,6 +32,11 @@ public abstract class Widget
         new("network", "Réseau", "", "Ta connexion Wi-Fi ou câble et le débit en direct.", "m", new[] { "s", "m" }, c => new NetworkWidget(c)),
         new("tray", "Icônes cachées", "", "Les icônes de Steam, Discord, iCUE… avec leurs menus.", "m", new[] { "s", "m", "l" }, c => new TrayWidget(c)),
         new("note", "Note", "", "Un pense-bête qui reste sur le bureau.", "s", new[] { "s", "m", "l" }, c => new NoteWidget(c)),
+        new("ai", "Consommation IA", "", "Tes tokens du jour et de la semaine : Claude Code, Codex, API Anthropic, OpenAI, OpenRouter.", "m", new[] { "s", "m", "l" }, c => new AiUsageWidget(c)),
+        new("timer", "Minuteur", "", "Minuteur et Pomodoro, avec une notification à la fin.", "m", new[] { "s", "m" }, c => new TimerWidget(c)),
+        new("worldclock", "Horloges du monde", "", "L'heure qu'il est à New York, Tokyo, Londres… (clic droit pour choisir).", "m", new[] { "s", "m", "l" }, c => new WorldClockWidget(c)),
+        new("countdown", "Compte à rebours", "", "Les jours qui restent avant un événement.", "s", new[] { "s", "m" }, c => new CountdownWidget(c)),
+        new("clipboard", "Presse-papiers", "", "Tes derniers textes copiés, à recopier d'un clic (gardés en mémoire seulement).", "m", new[] { "s", "m", "l" }, c => new ClipboardWidget(c)),
     };
 
     public static WidgetKind? KindOf(string type) => Kinds.FirstOrDefault(k => k.Type == type);
@@ -114,83 +119,16 @@ public abstract class Widget
 /// <summary>Morceau en cours, via les commandes multimédias de Windows (comme le volet du son).</summary>
 public sealed class MusicWidget : Widget
 {
-    private GlobalSystemMediaTransportControlsSessionManager? _mgr;
-    private GlobalSystemMediaTransportControlsSession? _session;
-    private string? _title, _artist;
-    private ImageSource? _art;
-    private bool _playing;
+    private string? _title => NowPlaying.Title;
+    private string? _artist => NowPlaying.Artist;
+    private ImageSource? _art => NowPlaying.Art;
+    private bool _playing => NowPlaying.Playing;
 
-    public MusicWidget(WidgetConfig c) : base(c) => _ = InitAsync();
+    public MusicWidget(WidgetConfig c) : base(c) => NowPlaying.Changed += Invalidate;
 
-    private async Task InitAsync()
-    {
-        try
-        {
-            _mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _mgr.CurrentSessionChanged += (_, _) => Hook();
-            Hook();
-        }
-        catch { }
-    }
-
-    private void Hook()
-    {
-        if (_session != null)
-        {
-            _session.MediaPropertiesChanged -= OnProps;
-            _session.PlaybackInfoChanged -= OnPlayback;
-        }
-        _session = _mgr?.GetCurrentSession();
-        if (_session != null)
-        {
-            _session.MediaPropertiesChanged += OnProps;
-            _session.PlaybackInfoChanged += OnPlayback;
-        }
-        _ = UpdateAsync();
-    }
-
-    private void OnProps(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => _ = UpdateAsync();
-    private void OnPlayback(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => _ = UpdateAsync();
-
-    private async Task UpdateAsync()
-    {
-        try
-        {
-            var s = _session;
-            if (s == null) { _title = null; Invalidate(); return; }
-            var props = await s.TryGetMediaPropertiesAsync();
-            _playing = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-            var title = props?.Title;
-            if (title != _title || _art == null)
-            {
-                _art = null;
-                if (props?.Thumbnail != null)
-                {
-                    using var ras = await props.Thumbnail.OpenReadAsync();
-                    using var stream = ras.AsStreamForRead();
-                    var ms = new MemoryStream();
-                    await stream.CopyToAsync(ms);
-                    ms.Position = 0;
-                    var bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.StreamSource = ms;
-                    bmp.DecodePixelWidth = 400;
-                    bmp.EndInit();
-                    bmp.Freeze();
-                    _art = bmp;
-                }
-            }
-            _title = title;
-            _artist = props?.Artist;
-            Invalidate();
-        }
-        catch { }
-    }
-
-    private void Toggle() => _ = _session?.TryTogglePlayPauseAsync().AsTask();
-    private void Next() => _ = _session?.TrySkipNextAsync().AsTask();
-    private void Prev() => _ = _session?.TrySkipPreviousAsync().AsTask();
+    private static void Toggle() => NowPlaying.Toggle();
+    private static void Next() => NowPlaying.Next();
+    private static void Prev() => NowPlaying.Previous();
 
     public override FrameworkElement Build()
     {
@@ -247,14 +185,7 @@ public sealed class MusicWidget : Widget
         return row;
     }
 
-    public override void Dispose()
-    {
-        if (_session != null)
-        {
-            _session.MediaPropertiesChanged -= OnProps;
-            _session.PlaybackInfoChanged -= OnPlayback;
-        }
-    }
+    public override void Dispose() => NowPlaying.Changed -= Invalidate;
 }
 
 // =================================================================== Météo

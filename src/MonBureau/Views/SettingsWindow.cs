@@ -308,8 +308,33 @@ public static class SettingsWindow
         panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
         panel.Children.Add(Ui.Label("Affichage du dock"));
         panel.Children.Add(Chips("hide", new[] { ("Se cache quand une fenêtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
+        panel.Children.Add(Ui.Label("Pour faire ressortir le dock caché, poser la souris tout en bas de l'écran…"));
+        panel.Children.Add(TextChips("reveal", new[] { ("Juste sous le dock", "dock"), ("N'importe où en bas", "edge") }, t.DockReveal, v => { t.DockReveal = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Petits docks (corbeille, son, réseau…)"));
+        panel.Children.Add(TextChips("corners", new[] { ("Se cachent comme le dock", "1"), ("Toujours visibles", "0") }, t.AutoHideCorners ? "1" : "0", v => { t.AutoHideCorners = v == "1"; Preview(); }));
         panel.Children.Add(Ui.Label("Applis du dock"));
         panel.Children.Add(DockAppsEditor(dim));
+
+        // --- Dynamic Island ---
+        panel.Children.Add(Section("Dynamic Island (en haut au milieu de l'écran)"));
+        panel.Children.Add(new TextBlock { Text = "Elle sort quand la souris touche le haut de l'écran, au milieu — même en y glissant un fichier.", Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(TextChips("island", new[] { ("Activée", "1"), ("Désactivée", "0") }, t.IslandEnabled ? "1" : "0", v => { t.IslandEnabled = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Style"));
+        panel.Children.Add(TextChips("islandStyle", new[] { ("Noire, comme l'iPhone", "black"), ("Verre liquide", "glass") }, t.IslandStyle, v => { t.IslandStyle = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Ce qu'elle montre"));
+        var parts = new WrapPanel();
+        parts.Children.Add(Toggle("Musique en cours", t.IslandMusic, v => { t.IslandMusic = v; Preview(); }));
+        parts.Children.Add(Toggle("Étagère à fichiers", t.IslandShelf, v => { t.IslandShelf = v; Preview(); }));
+        parts.Children.Add(Toggle("Raccourcis d'applis", t.IslandApps, v => { t.IslandApps = v; Preview(); }));
+        panel.Children.Add(parts);
+        panel.Children.Add(SliderRow("Zone qui la fait sortir", 120, 900, t.IslandZone, v => $"{Math.Round(v)} px", v => { t.IslandZone = Math.Round(v); Preview(); }));
+
+        // --- Notifications ---
+        panel.Children.Add(Section("Notifications"));
+        var notif = new WrapPanel();
+        notif.Children.Add(Toggle("Sortent du coin en haut à droite", t.NotifHotCorner, v => { t.NotifHotCorner = v; Preview(); }));
+        notif.Children.Add(Toggle("Cloche dans le petit dock", t.NotifBell, v => { t.NotifBell = v; Preview(); }));
+        panel.Children.Add(notif);
 
         // --- Horloge ---
         panel.Children.Add(Section("Horloge"));
@@ -400,6 +425,22 @@ public static class SettingsWindow
             row.Children.Add(slider);
             row.Children.Add(shown);
             return row;
+        }
+
+        // Une case à cocher en forme de pastille (allumée = couleur du thème)
+        RadioButton Toggle(string label, bool on, Action<bool> onChange)
+        {
+            // Même pastille que les autres choix, mais chacune s'allume et s'éteint seule
+            var tb = new RadioButton { Content = (on ? "✓ " : "") + label, IsChecked = on, Style = chip, GroupName = Guid.NewGuid().ToString(), Margin = new Thickness(0, 0, 6, 6) };
+            tb.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                bool now = tb.IsChecked != true;
+                tb.IsChecked = now;
+                tb.Content = (now ? "✓ " : "") + label;
+                onChange(now);
+            };
+            return tb;
         }
 
         StackPanel Chips(string group, (string label, double value)[] choices, double current, Action<double> onPick)

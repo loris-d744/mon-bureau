@@ -133,6 +133,7 @@ public partial class DesktopWindow
     {
         if (!_expanded) return;
         _expanded = false;
+        Memory.TrimSoon(6); // les images du panneau ne restent pas en mémoire pour rien
         int id = ++_expandId;
         Fade(PanelContent, 0, 110, then: () => { if (!_expanded) PanelContent.Visibility = Visibility.Collapsed; });
         PanelContent.IsHitTestVisible = false;

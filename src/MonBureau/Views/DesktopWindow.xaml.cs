@@ -119,7 +119,7 @@ public partial class DesktopWindow : Window
         _live = S.WallpaperPath == null && LiveWallpaper.IsRunning;
         // Fond animé : on le laisse voir à travers le bureau ; son aperçu sert au flou du verre.
         Wallpaper.Source = (_live == true ? LiveWallpaper.Snapshot() : null)
-                           ?? (path != null ? CoverService.LoadFile(path, (int)SystemParameters.PrimaryScreenWidth * 2) : null);
+                           ?? (path != null ? CoverService.LoadFile(path, Memory.ScreenPixelWidth) : null);
         ShowWallpaperImage(_live != true);
         if (_live == true) LiveWallpaper.HideDesktopIcons(); else LiveWallpaper.RestoreDesktopIcons();
         if (_live == true) _ = UseVideoFrameAsync();

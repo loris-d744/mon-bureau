@@ -96,9 +96,12 @@ public partial class BarWindow
         // Le dock se cache si l'appli au premier plan prend tout l'écran, ou si une fenêtre passe dessous
         if (now - _lastCover >= 200) { _lastCover = now; _covered = AppCoversScreen() || DockOverlapped(); }
         // Les petits docks laissent la place aux fenêtres qui passent dessous
-        if (now - _lastCorners >= 250 && GetCursorPos(out var cur)) { _lastCorners = now; WatchCorners(cur); }
-        // Économie : on ne surveille le bas de l'écran souvent que quand le dock peut se cacher
-        var wanted = TimeSpan.FromMilliseconds(AutoHide && _covered ? 50 : 200);
+        if (now - _lastCorners >= 250) { _lastCorners = now; CheckCornersCovered(); }
+        if (GetCursorPos(out var cur)) WatchCorners(cur);
+        // Économie : on ne surveille le bas de l'écran souvent que quand un dock peut se cacher
+        bool cornersHidable = _leftState.Covered || _rightState.Covered;
+        // En plein écran (jeu, vidéo) on regarde moins souvent : le jeu garde toute la puissance
+        var wanted = TimeSpan.FromMilliseconds(FullScreenApp ? 150 : AutoHide && _covered || cornersHidable ? 50 : 200);
         if (_edgeTimer.Interval != wanted) _edgeTimer.Interval = wanted;
         if (!AutoHide || !_covered)
         {
@@ -110,8 +113,11 @@ public partial class BarWindow
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
         // Le haut du dock à l'écran (en pixels), même quand il est rangé
         double dockTop = sh - (DockHeight + DockBottom) * scale;
+        // La largeur du dock à l'écran : seule la bande juste sous lui le fait sortir (sauf réglage « tout le bas »)
+        var (left, right) = DockSpan();
+        bool underDock = Theme.Current.DockReveal == "edge" || c.X >= left - 16 * scale && c.X <= right + 16 * scale;
 
-        if (c.Y >= sh - 2)
+        if (c.Y >= sh - 2 && underDock)
         {
             _leftAt = DateTime.MaxValue;
             if (!_shown) Reveal();
@@ -121,13 +127,26 @@ public partial class BarWindow
 
         // Le dock reste tant que la souris est dessus, qu'un menu est ouvert ou que le panneau est déplié
         bool busy = App.Current.PanelExpanded || _flyout?.IsOpen == true || AnyMenuOpen() || Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsMouseOver;
-        if (busy || c.Y >= dockTop - 24 * scale)
+        bool near = c.Y >= dockTop - 24 * scale && c.X >= left - 60 * scale && c.X <= right + 60 * scale;
+        if (busy || near)
         {
             _leftAt = DateTime.MaxValue;
             return;
         }
         if (_leftAt == DateTime.MaxValue) _leftAt = DateTime.Now;
         else if ((DateTime.Now - _leftAt).TotalMilliseconds > 450) Conceal();
+    }
+
+    /// <summary>Bords gauche et droit du dock à l'écran, en pixels.</summary>
+    private (double left, double right) DockSpan()
+    {
+        try
+        {
+            var r = DockScreenRect();
+            if (r.Width > 0) return (r.Left, r.Right);
+        }
+        catch { }
+        return (0, GetSystemMetrics(SM_CXSCREEN));
     }
 
     private static System.Windows.Input.MouseDevice Mouse => System.Windows.Input.Mouse.PrimaryDevice;

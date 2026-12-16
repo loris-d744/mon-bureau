@@ -15,6 +15,7 @@ public partial class App : Application
     public TrayHost Tray { get; } = new();
     private readonly Services.WinKeyHook _winKey = new();
     private SearchWindow? _search;
+    private LibraryWatcher? _libWatcher;
 
     /// <summary>La petite fenêtre de recherche (touche Windows).</summary>
     public void ToggleSearch()
@@ -111,6 +112,11 @@ public partial class App : Application
         _winKey.Start();
 
         _ = Library.LoadAsync();
+        // Un jeu ou une appli installé(e) apparaît tout seul ; l'île et les notifications sortent des bords du haut
+        _libWatcher = new LibraryWatcher(Library);
+        StartEdges();
+        Memory.Start();
+        _ = Notifications.StartAsync();
 
         int cap = Array.IndexOf(e.Args, "--capture");
         if (cap >= 0 && cap + 1 < e.Args.Length) _ = RunCaptureAsync(e.Args[cap + 1]);
@@ -402,6 +408,7 @@ public partial class App : Application
         if (_quitting) return;
         _quitting = true;
         try { _winKey.Dispose(); } catch (Exception ex) { Log(ex); }
+        try { _libWatcher?.Dispose(); _edges.Stop(); } catch (Exception ex) { Log(ex); }
         try { Tray.Dispose(); } catch (Exception ex) { Log(ex); }
         try { Taskbar.Restore(); } catch (Exception ex) { Log(ex); }
         try { _bar?.RemoveAppBar(); } catch (Exception ex) { Log(ex); }

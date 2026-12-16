@@ -89,6 +89,21 @@ public partial class BarWindow
 
         foreach (var b in new[] { chevron, _langButton, _netButton, _soundButton }) RightContent.Children.Add(b);
 
+        // Cloche des notifications (tout à droite, comme le centre de notifications de Windows)
+        _bellBadge = new Border
+        {
+            MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Background = (Brush)FindResource("Accent"),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 4, 0),
+            Padding = new Thickness(4, 0, 4, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false,
+            Child = _bellCount = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        _bellButton = CornerButton(new Grid { Children = { GlyphText("", 19), _bellBadge } }, "Notifications");
+        _bellButton.Click += (_, _) => App.Current.ToggleNotifications();
+        RightContent.Children.Add(_bellButton);
+        Notifications.Changed += () => Dispatcher.BeginInvoke(UpdateBell);
+        Theme.Changed += UpdateBell;
+        UpdateBell();
+
         // --- À gauche ---
         _binImage = new Image { Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(_binImage, BitmapScalingMode.Fant);
@@ -135,6 +150,22 @@ public partial class BarWindow
                 if (b.Content is Border hover) { hover.Height = IconSize; hover.Width = square ? IconSize : CornerSlot - 6; hover.CornerRadius = new CornerRadius(16 * Glass.Roundness); }
             }
         if (_binImage != null) _binImage.Width = _binImage.Height = IconSize;
+    }
+
+    private Button? _bellButton;
+    private Border? _bellBadge;
+    private TextBlock? _bellCount;
+
+    /// <summary>Pastille avec le nombre de notifications non lues ; la cloche se cache si on l'a désactivée.</summary>
+    private void UpdateBell()
+    {
+        if (_bellButton == null) return;
+        _bellButton.Visibility = Theme.Current.NotifBell ? Visibility.Visible : Visibility.Collapsed;
+        int n = Notifications.Unread;
+        _bellCount!.Text = n > 9 ? "9+" : n.ToString();
+        _bellBadge!.Background = (Brush)FindResource("Accent");
+        _bellBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _bellButton.ToolTip = n > 0 ? $"Notifications : {n} nouvelle{(n > 1 ? "s" : "")}" : "Notifications";
     }
 
     // ------------------------------------------------------------ mise à jour (toutes les 0,5 s)

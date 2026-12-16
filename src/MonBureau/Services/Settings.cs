@@ -34,6 +34,18 @@ public sealed class WidgetConfig
     public Dictionary<string, string> Data { get; set; } = new();
 }
 
+/// <summary>Une notification de MonBureau.</summary>
+public sealed class NotificationRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..10];
+    public string App { get; set; } = "MonBureau";
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+    public DateTime Time { get; set; } = DateTime.Now;
+    /// <summary>Glyphe (police d'icônes) affiché à côté.</summary>
+    public string Glyph { get; set; } = "";
+}
+
 public sealed class UsageInfo
 {
     public int Count { get; set; }
@@ -89,6 +101,15 @@ public sealed class Settings
     public string GameFilter { get; set; } = "all";
     public string MenuFilter { get; set; } = "all";
     public string MenuSort { get; set; } = "recent";
+
+    // --- Dynamic Island ---
+    /// <summary>Raccourcis d'applis posés dans la Dynamic Island (identifiants), dans l'ordre.</summary>
+    public List<string> IslandApps { get; set; } = new();
+    /// <summary>Fichiers déposés dans l'étagère de la Dynamic Island (chemins : les fichiers ne sont pas copiés).</summary>
+    public List<string> IslandShelf { get; set; } = new();
+
+    /// <summary>Notifications de MonBureau (nouveau jeu installé, minuteur terminé…) gardées entre deux lancements.</summary>
+    public List<NotificationRecord> Notifications { get; set; } = new();
 
     /// <summary>État d'origine de la barre des tâches Windows, pour la remettre comme avant.</summary>
     public int? SavedTaskbarState { get; set; }
@@ -171,6 +192,26 @@ public sealed class ThemeSettings
     public double Magnify { get; set; } = 1.18;
     /// <summary>Le dock se cache et sort quand la souris touche le bas de l'écran (comme sur Mac).</summary>
     public bool AutoHideDock { get; set; } = true;
+    /// <summary>Où poser la souris pour faire sortir le dock : « dock » (tout en bas, juste sous lui) ou « edge » (n'importe où en bas).</summary>
+    public string DockReveal { get; set; } = "dock";
+    /// <summary>Les petits docks se rangent quand une fenêtre passe dessous et sortent quand la souris touche le bas de l'écran sous eux.</summary>
+    public bool AutoHideCorners { get; set; } = true;
+
+    // --- Dynamic Island ---
+    public bool IslandEnabled { get; set; } = true;
+    /// <summary>« black » (noir, comme sur l'iPhone) ou « glass » (verre liquide).</summary>
+    public string IslandStyle { get; set; } = "black";
+    public bool IslandMusic { get; set; } = true;
+    public bool IslandShelf { get; set; } = true;
+    public bool IslandApps { get; set; } = true;
+    /// <summary>Largeur de la zone tout en haut de l'écran qui fait sortir l'île, en pixels.</summary>
+    public double IslandZone { get; set; } = 320;
+
+    // --- Notifications ---
+    /// <summary>Le volet des notifications sort quand la souris touche le coin en haut à droite.</summary>
+    public bool NotifHotCorner { get; set; } = true;
+    /// <summary>Bouton cloche dans le petit dock de droite.</summary>
+    public bool NotifBell { get; set; } = true;
 
     // --- Horloge de l'écran d'accueil ---
     /// <summary>Taille des chiffres, en pixels.</summary>

@@ -177,7 +177,7 @@ public static class GameSources
 
     // ======================================================== EPIC
 
-    private static string EpicData => Path.Combine(
+    internal static string EpicData => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data");
 
     public static List<GameItem> LoadEpic()

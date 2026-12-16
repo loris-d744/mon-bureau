@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
     <AssemblyName>MonBureau</AssemblyName>
     <RootNamespace>MonBureau</RootNamespace>
     <Product>MonBureau</Product>

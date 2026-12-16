@@ -86,6 +86,10 @@ public partial class GameMenuWindow : Window
         _pad.Stop();
         _clock.Stop();
         Hide();
+        // Les grandes images de fond (≈ 5 Mo chacune) ne restent pas en mémoire une fois le menu fermé
+        foreach (var g in Lib.Games) g.Hero = null;
+        SetBackground(null, blur: false);
+        Memory.TrimSoon();
     }
 
     // ------------------------------------------------------------ filtres et tri

@@ -43,6 +43,9 @@ public partial class BarWindow : Window
     private IntPtr _lastForeground;
     private bool _ready;
 
+    /// <summary>Un jeu ou une vidéo est en plein écran (l'île et le coin des notifications ne sortent pas).</summary>
+    public bool FullScreenApp { get; private set; }
+
     private Library Lib => App.Current.Library;
 
     public BarWindow()
@@ -153,6 +156,7 @@ public partial class BarWindow : Window
                     bool full = lParam != IntPtr.Zero;
                     if (full && GetWindowThreadProcessId(GetForegroundWindow(), out uint pid) != 0 && pid == Environment.ProcessId) break;
                     Topmost = !full;
+                    FullScreenApp = full;
                     if (full) SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     break;
             }
