@@ -25,8 +25,12 @@ installer, pas besoin d'être administrateur.
 4. Une petite fenêtre montre l'installation, puis MonBureau s'ouvre.
    Il se lancera ensuite tout seul à chaque démarrage de Windows.
 
-Pour mettre à jour : installe simplement la nouvelle version par-dessus.
-Tes réglages sont gardés.
+Mises à jour : MonBureau installe tout seul les nouvelles versions
+(désactivable dans Paramètres > Général). Tes réglages sont gardés.
+
+Tes données : tout reste sur ton PC. MonBureau ne contacte que Steam
+(covers des jeux), Open-Meteo (la ville du widget Météo, si tu l'ajoutes)
+et la page GitHub du projet (recherche de mises à jour, désactivable).
 
 
 ---------------------------------------------------------------------

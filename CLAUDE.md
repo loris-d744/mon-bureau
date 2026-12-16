@@ -61,6 +61,8 @@ dans les coins, widgets, heure, recherche, panneau applis et jeux, menu de jeux 
 3. Tester : extraire le zip, lancer `fichiers\installer.ps1 -SansPause`, vérifier que la version installée tourne.
 4. Commit, push, puis `gh release create vX.YY artifacts/MonBureau-vX.YY.zip --target v1-bureau --notes-file …`
    (notes en français : Nouveau, Corrigé, Installer).
+5. La publication lance `.github/workflows/construire.yml` sur GitHub : une fois SignPath configuré
+   (voir `docs/signature.md`), il remplace le zip par une version signée, après approbation dans SignPath.
 
 ## Où on en est
 

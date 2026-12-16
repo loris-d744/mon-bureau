@@ -203,6 +203,23 @@ MonBureau ne contacte que Steam (covers des jeux, et ta bibliothèque si tu lui 
 et Open-Meteo pour le widget Météo (seulement la ville choisie), ainsi que la page GitHub du projet
 pour savoir s'il existe une nouvelle version (aucune donnée envoyée). Le widget Consommation IA lit les journaux
 de Claude Code et Codex sur ton PC ; si tu lui donnes une clé d'API, il ne l'envoie qu'au service concerné.
+La recherche des mises à jour se coupe dans **Paramètres > Général > Mises à jour**.
+
+---
+
+## Code signing policy
+
+*Signature du code.* Une demande de signature gratuite est en cours auprès de la SignPath Foundation
+(projets open source). Les versions seront alors signées par les serveurs de GitHub, à partir du code de ce dépôt
+(fichier `.github/workflows/construire.yml`), et chaque signature sera approuvée à la main.
+
+- Committers and reviewers: [loris-d744](https://github.com/loris-d744)
+- Approvers: [loris-d744](https://github.com/loris-d744)
+- Privacy policy: see [Tes données](#tes-données) above. MonBureau only contacts Steam (game covers, and your library
+  if you give it an API key), Open-Meteo (the city you chose, for the Weather widget) and this GitHub page
+  (to check for updates; can be turned off). Nothing else leaves your PC.
+
+Licence : [MIT](LICENSE).
 
 ---
 

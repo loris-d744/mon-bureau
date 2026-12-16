@@ -1,6 +1,8 @@
 ﻿# Construit le zip de la version publique : artifacts\MonBureau-v<version>.zip
 # Le programme est « autonome » : il embarque .NET, rien à installer sur le PC de destination.
 # Usage :  powershell -ExecutionPolicy Bypass -File scripts\creer-release.ps1
+#          -AppSignee <dossier> : reprend un MonBureau.exe déjà signé (construction GitHub) au lieu de recompiler
+param([string]$AppSignee)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'src\MonBureau\MonBureau.csproj'
@@ -10,15 +12,22 @@ if (-not $version) { throw 'InformationalVersion introuvable dans MonBureau.cspr
 $name = "MonBureau-v$version"
 $out = Join-Path $root "artifacts\$name"
 $zip = Join-Path $root "artifacts\$name.zip"
+if ($AppSignee) { $AppSignee = (Resolve-Path $AppSignee).Path }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory (Join-Path $out 'fichiers') -Force | Out-Null
 
 # 1. Le programme : un seul MonBureau.exe, .NET compris
-dotnet publish $proj -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false `
-    -o (Join-Path $out 'fichiers\app')
-if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué.' }
+if ($AppSignee) {
+    if (-not (Test-Path (Join-Path $AppSignee 'MonBureau.exe'))) { throw "Pas de MonBureau.exe dans $AppSignee" }
+    New-Item -ItemType Directory (Join-Path $out 'fichiers\app') -Force | Out-Null
+    Copy-Item (Join-Path $AppSignee '*') (Join-Path $out 'fichiers\app') -Recurse -Force
+} else {
+    dotnet publish $proj -c Release -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false `
+        -o (Join-Path $out 'fichiers\app')
+    if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué.' }
+}
 
 # 2. Les fichiers à double-cliquer, le mode d'emploi et les scripts (fins de ligne Windows, encodage pour chacun)
 $utf8Bom = New-Object Text.UTF8Encoding $true

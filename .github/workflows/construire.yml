@@ -1,0 +1,77 @@
+# Construit le zip de MonBureau sur les serveurs de GitHub.
+# - À la main (onglet Actions > Construire MonBureau > Run workflow) : le zip est donné en téléchargement dans le résultat.
+# - À chaque version publiée (Releases) : le zip est reconstruit, signé si SignPath est configuré,
+#   puis remplace celui de la version (même nom), pour que tout le monde reçoive le fichier signé.
+# La signature ne s'active que lorsque les réglages SignPath existent dans le dépôt
+# (Settings > Secrets and variables > Actions) : voir docs/signature.md.
+name: Construire MonBureau
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write   # pour remplacer le zip de la version
+  actions: read     # pour que SignPath récupère le programme à signer
+
+jobs:
+  construire:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Construire (programme non signé)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\creer-release.ps1
+
+      - name: Retrouver la version
+        id: version
+        shell: powershell
+        run: |
+          $v = ([xml](Get-Content src\MonBureau\MonBureau.csproj -Raw)).Project.PropertyGroup.InformationalVersion | Where-Object { $_ } | Select-Object -First 1
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Mettre de côté le programme à signer
+        id: a-signer
+        uses: actions/upload-artifact@v4
+        with:
+          name: programme-a-signer
+          path: artifacts/MonBureau-v${{ steps.version.outputs.version }}/fichiers/app/MonBureau.exe
+          if-no-files-found: error
+
+      - name: Signer avec SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.a-signer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: programme-signe
+
+      - name: Refaire le zip avec le programme signé
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\creer-release.ps1 -AppSignee programme-signe
+
+      - name: Donner le zip en téléchargement
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonBureau-v${{ steps.version.outputs.version }}
+          path: artifacts/MonBureau-v${{ steps.version.outputs.version }}.zip
+          if-no-files-found: error
+
+      - name: Remplacer le zip de la version publiée
+        if: ${{ github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "artifacts/MonBureau-v${{ steps.version.outputs.version }}.zip" --clobber
