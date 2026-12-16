@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
-rem MonBureau : remet la barre des tâches Windows si MonBureau a été arrêté brutalement
-set "MB=%LOCALAPPDATA%\Programs\MonBureau\secours.ps1"
+rem Nacre : remet la barre des tâches Windows si Nacre a été arrêté brutalement
+set "MB=%LOCALAPPDATA%\Programs\Nacre\secours.ps1"
 if not exist "%MB%" set "MB=%~dp0fichiers\secours.ps1"
 if not exist "%MB%" (
   echo.

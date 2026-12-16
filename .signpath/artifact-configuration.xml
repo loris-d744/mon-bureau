@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Configuration d'artefact SignPath pour MonBureau : à copier dans le projet SignPath
-     (Project > Artifact configurations). Le programme envoyé à la signature est MonBureau.exe seul. -->
+<!-- Configuration d'artefact SignPath pour Nacre : à copier dans le projet SignPath
+     (Project > Artifact configurations). Le programme envoyé à la signature est Nacre.exe seul. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="MonBureau.exe" product-name="MonBureau">
+    <pe-file path="Nacre.exe" product-name="Nacre">
       <authenticode-sign />
     </pe-file>
   </zip-file>

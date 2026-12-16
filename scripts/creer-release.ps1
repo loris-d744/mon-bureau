@@ -1,15 +1,15 @@
-﻿# Construit le zip de la version publique : artifacts\MonBureau-v<version>.zip
+﻿# Construit le zip de la version publique : artifacts\Nacre-v<version>.zip
 # Le programme est « autonome » : il embarque .NET, rien à installer sur le PC de destination.
 # Usage :  powershell -ExecutionPolicy Bypass -File scripts\creer-release.ps1
-#          -AppSignee <dossier> : reprend un MonBureau.exe déjà signé (construction GitHub) au lieu de recompiler
+#          -AppSignee <dossier> : reprend un Nacre.exe déjà signé (construction GitHub) au lieu de recompiler
 param([string]$AppSignee)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$proj = Join-Path $root 'src\MonBureau\MonBureau.csproj'
+$proj = Join-Path $root 'src\Nacre\Nacre.csproj'
 $version = ([xml](Get-Content $proj -Raw)).Project.PropertyGroup.InformationalVersion | Where-Object { $_ } | Select-Object -First 1
-if (-not $version) { throw 'InformationalVersion introuvable dans MonBureau.csproj' }
+if (-not $version) { throw 'InformationalVersion introuvable dans Nacre.csproj' }
 
-$name = "MonBureau-v$version"
+$name = "Nacre-v$version"
 $out = Join-Path $root "artifacts\$name"
 $zip = Join-Path $root "artifacts\$name.zip"
 if ($AppSignee) { $AppSignee = (Resolve-Path $AppSignee).Path }
@@ -17,9 +17,9 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory (Join-Path $out 'fichiers') -Force | Out-Null
 
-# 1. Le programme : un seul MonBureau.exe, .NET compris
+# 1. Le programme : un seul Nacre.exe, .NET compris
 if ($AppSignee) {
-    if (-not (Test-Path (Join-Path $AppSignee 'MonBureau.exe'))) { throw "Pas de MonBureau.exe dans $AppSignee" }
+    if (-not (Test-Path (Join-Path $AppSignee 'Nacre.exe'))) { throw "Pas de Nacre.exe dans $AppSignee" }
     New-Item -ItemType Directory (Join-Path $out 'fichiers\app') -Force | Out-Null
     Copy-Item (Join-Path $AppSignee '*') (Join-Path $out 'fichiers\app') -Recurse -Force
 } else {
@@ -41,7 +41,7 @@ Get-ChildItem $rel -Filter *.cmd | ForEach-Object { Put $_.FullName (Join-Path $
 Put (Join-Path $rel 'LISEZ-MOI.txt') (Join-Path $out 'LISEZ-MOI.txt') $utf8Bom
 Get-ChildItem (Join-Path $rel 'fichiers') -Filter *.ps1 | ForEach-Object { Put $_.FullName (Join-Path $out "fichiers\$($_.Name)") $utf8Bom }
 
-# 3. Le zip (un dossier MonBureau-v<version> à l'intérieur)
+# 3. Le zip (un dossier Nacre-v<version> à l'intérieur)
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 # Entrées écrites une à une avec des « / » : PowerShell 5.1 mettrait des « \ », que seul l'Explorateur comprend
 $base = Split-Path $out -Parent

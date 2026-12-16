@@ -1,8 +1,8 @@
 =====================================================================
-  MonBureau __VERSION__  -  un bureau Windows épuré et moderne
+  Nacre __VERSION__  -  un bureau Windows épuré et moderne
 =====================================================================
 
-MonBureau remplace la barre des tâches de Windows par un dock en verre,
+Nacre remplace la barre des tâches de Windows par un dock en verre,
 ajoute des widgets et un menu de jeux sur ton bureau. Toutes les fonctions
 de Windows restent là, et on revient au bureau normal en un clic.
 
@@ -16,19 +16,19 @@ installer, pas besoin d'être administrateur.
 
 1. Clic droit sur le fichier zip > « Extraire tout... » > Extraire.
 
-2. Dans le dossier extrait, double-clique sur « Installer MonBureau ».
+2. Dans le dossier extrait, double-clique sur « Installer Nacre ».
 
 3. Si une fenêtre bleue « Windows a protégé votre ordinateur » s'affiche :
    clique sur « Informations complémentaires », puis « Exécuter quand même ».
-   (MonBureau n'est pas encore signé par un éditeur connu, c'est normal.)
+   (Nacre n'est pas encore signé par un éditeur connu, c'est normal.)
 
-4. Une petite fenêtre montre l'installation, puis MonBureau s'ouvre.
+4. Une petite fenêtre montre l'installation, puis Nacre s'ouvre.
    Il se lancera ensuite tout seul à chaque démarrage de Windows.
 
-Mises à jour : MonBureau installe tout seul les nouvelles versions
+Mises à jour : Nacre installe tout seul les nouvelles versions
 (désactivable dans Paramètres > Général). Tes réglages sont gardés.
 
-Tes données : tout reste sur ton PC. MonBureau ne contacte que Steam
+Tes données : tout reste sur ton PC. Nacre ne contacte que Steam
 (covers des jeux), Open-Meteo (la ville du widget Météo, si tu l'ajoutes)
 et la page GitHub du projet (recherche de mises à jour, désactivable).
 
@@ -44,7 +44,7 @@ et la page GitHub du projet (recherche de mises à jour, désactivable).
   > « Applis du dock » (ajouter, remettre dans l'ordre, retirer).
 - La flèche à droite du dock : déplie toutes tes applis et tes jeux.
 - Petit dock de gauche : la corbeille et le menu d'alimentation
-  (verrouiller, veille, redémarrer, arrêter, quitter MonBureau).
+  (verrouiller, veille, redémarrer, arrêter, quitter Nacre).
 - Petit dock de droite : icônes cachées, langue du clavier, réseau
   (réglages rapides : Bluetooth, mode avion, éclairage nocturne...)
   et son (volume, choix du casque ou des haut-parleurs, micro,
@@ -67,12 +67,12 @@ tout l'écran : mets la souris tout en bas de l'écran pour le faire revenir.
 ---------------------------------------------------------------------
 
 - Quitter pour l'instant : petit dock de gauche > bouton d'alimentation
-  > « Quitter MonBureau ». La barre des tâches Windows revient.
-  Pour le relancer : menu Démarrer > MonBureau.
+  > « Quitter Nacre ». La barre des tâches Windows revient.
+  Pour le relancer : menu Démarrer > Nacre.
 
 - Désinstaller : Paramètres Windows > Applications > Applications
-  installées > MonBureau > « ... » > Désinstaller.
-  (ou double-clic sur « Désinstaller MonBureau » dans ce dossier)
+  installées > Nacre > « ... » > Désinstaller.
+  (ou double-clic sur « Désinstaller Nacre » dans ce dossier)
   On te demande si tu veux aussi effacer tes réglages.
   Tout est retiré et le bureau Windows normal revient.
 
@@ -81,13 +81,13 @@ tout l'écran : mets la souris tout en bas de l'écran pour le faire revenir.
   EN CAS DE PROBLÈME
 ---------------------------------------------------------------------
 
-- Plus de barre des tâches du tout (après un plantage, ou si MonBureau a
+- Plus de barre des tâches du tout (après un plantage, ou si Nacre a
   été fermé depuis le Gestionnaire des tâches) : double-clique sur
   « Secours - remettre la barre Windows ».
   Sans ce dossier : Ctrl + Maj + Échap > « Exécuter une nouvelle tâche »
   > tape  explorer  > OK.
 
-- Les réglages sont dans  %APPDATA%\MonBureau
+- Les réglages sont dans  %APPDATA%\Nacre
   (le fichier erreurs.log aide à comprendre un souci).
 
 - Signaler un problème ou une idée : sur la page GitHub du projet,

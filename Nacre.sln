@@ -1,0 +1,27 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{BF3D511D-7605-4DF4-BDEF-B8FB44633D29}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nacre", "src\Nacre\Nacre.csproj", "{BD68D939-C378-4C6B-BB70-8E6781A78470}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{BD68D939-C378-4C6B-BB70-8E6781A78470}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BD68D939-C378-4C6B-BB70-8E6781A78470}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BD68D939-C378-4C6B-BB70-8E6781A78470}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BD68D939-C378-4C6B-BB70-8E6781A78470}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{BD68D939-C378-4C6B-BB70-8E6781A78470} = {BF3D511D-7605-4DF4-BDEF-B8FB44633D29}
+	EndGlobalSection
+EndGlobal

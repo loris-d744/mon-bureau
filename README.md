@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="docs/icone.png" width="96" alt="Icône de MonBureau">
+  <img src="docs/icone.png" width="96" alt="Icône de Nacre">
 </p>
 
-<h1 align="center">MonBureau</h1>
+<h1 align="center">Nacre</h1>
 
 <p align="center">
   Un bureau Windows épuré et moderne : un dock en verre liquide, une Dynamic Island, des widgets et un vrai menu de jeux.<br>
-  Toutes les fonctions de Windows restent là, et on revient au bureau normal en un clic.
+  Toutes les fonctions de Windows restent là, et on revient au bureau normal en un clic.<br>
+  <i>Anciennement MonBureau.</i>
 </p>
 
 <p align="center">
@@ -14,32 +15,37 @@
   · Windows 11 · 64 bits · gratuit · rien d'autre à installer
 </p>
 
-![Le bureau MonBureau : horloge, widgets et dock](docs/captures/bureau.jpg)
+![Le bureau Nacre : horloge, widgets et dock](docs/captures/bureau.jpg)
 
 ---
 
 ## Installer en 1 minute
 
-1. Télécharge **MonBureau-v1.1.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **Nacre-v1.2.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
-3. Double-clique sur **Installer MonBureau**.
+3. Double-clique sur **Installer Nacre**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
-   (MonBureau n'est pas encore signé par un éditeur reconnu).
+   (Nacre n'est pas encore signé par un éditeur reconnu).
 
-C'est tout : pas besoin d'être administrateur ni d'installer .NET. MonBureau s'ouvre, et il se lance
+C'est tout : pas besoin d'être administrateur ni d'installer .NET. Nacre s'ouvre, et il se lance
 ensuite tout seul au démarrage de Windows (réglable dans ses paramètres).
 
-**Désinstaller** : Paramètres Windows > Applications > Applications installées > MonBureau > Désinstaller.
+**Désinstaller** : Paramètres Windows > Applications > Applications installées > Nacre > Désinstaller.
 Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi complet est dans le fichier
 `LISEZ-MOI.txt` du zip.
 
 ---
 
+## Nouveau dans la v1.2
+
+- **MonBureau devient Nacre** : le nouveau nom, comme la nacre irisée des coquillages, à l'image du verre liquide.
+  Tes réglages, widgets et ton dock sont repris tout seuls, et l'ancienne version est remplacée à l'installation.
+
 ## Nouveau dans la v1.1
 
-- **En anglais, chinois et russe** : MonBureau suit la langue de Windows, ou celle choisie dans
+- **En anglais, chinois et russe** : Nacre suit la langue de Windows, ou celle choisie dans
   **Paramètres > Général > Langue** (français, English, 中文, Русский).
-- **Mises à jour automatiques** : MonBureau regarde de temps en temps s'il existe une nouvelle version ici,
+- **Mises à jour automatiques** : Nacre regarde de temps en temps s'il existe une nouvelle version ici,
   la télécharge, vérifie qu'elle est intacte et l'installe tout seul (jamais pendant un jeu en plein écran).
   Désactivable dans **Paramètres > Général**, avec un bouton **Rechercher maintenant**.
 - **Aperçu des fenêtres dans le dock** : passe la souris sur une icône pour voir ses fenêtres ouvertes en direct.
@@ -69,7 +75,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 <img src="docs/captures/notifications.jpg" alt="Le volet des notifications" width="300" align="right">
 
 - Un volet en verre liquide, collé au bord droit, qui s'ouvre avec la cloche du petit dock.
-- Les notifications des applis Windows, rangées par appli, et celles de MonBureau (nouveau jeu installé, minuteur…).
+- Les notifications des applis Windows, rangées par appli, et celles de Nacre (nouveau jeu installé, minuteur…).
 - On les efface une par une ou toutes d'un coup.
 
 <br clear="right">
@@ -96,7 +102,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 
 ---
 
-## Ce que fait MonBureau
+## Ce que fait Nacre
 
 ### Un dock à la place de la barre des tâches
 
@@ -108,7 +114,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 - Clic droit sur une icône : épingler, déplacer, ouvrir une nouvelle fenêtre, réduire, fermer.
 - Le dock se range quand une fenêtre passe dessous ou qu'une appli prend tout l'écran,
   et revient quand la souris touche le bas de l'écran (comme sur Mac).
-- **Petit dock de gauche** : la corbeille et le menu d'alimentation (verrouiller, veille, redémarrer, arrêter, quitter MonBureau).
+- **Petit dock de gauche** : la corbeille et le menu d'alimentation (verrouiller, veille, redémarrer, arrêter, quitter Nacre).
 - **Petit dock de droite** : icônes cachées, langue du clavier, réseau et son.
 - Vrai **verre liquide** : on voit ce qu'il y a derrière, flouté par Windows. Ou, au choix, un fond uni ou légèrement ombré.
 
@@ -164,22 +170,22 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ## Où on en est
 
-**Version 1.1** : MonBureau en anglais, chinois et russe, mises à jour automatiques, aperçu des fenêtres
+**Version 1.1** : Nacre en anglais, chinois et russe, mises à jour automatiques, aperçu des fenêtres
 dans le dock, clic droit dans la recherche et notifications en haut à droite. (La v1.02 avait apporté la
-Dynamic Island, le volet des notifications, les widgets à la taille voulue et un MonBureau bien plus léger.) MonBureau sert au quotidien sur le PC de son auteur
+Dynamic Island, le volet des notifications, les widgets à la taille voulue et un Nacre bien plus léger.) Nacre sert au quotidien sur le PC de son auteur
 (Windows 11, écran ultra-large 3440×1440) : dock, petits docks, île, notifications, widgets, recherche,
 menu de jeux, réglages rapides et son sont complets.
 
 ### Limites connues
 
-- **Un seul écran** : MonBureau s'affiche sur l'écran principal ; les autres écrans gardent le bureau Windows.
+- **Un seul écran** : Nacre s'affiche sur l'écran principal ; les autres écrans gardent le bureau Windows.
 - **Pas encore signé** : d'où l'avertissement de Windows à la première installation.
 - **Mode avion** : la tuile coupe le Wi-Fi et le Bluetooth plutôt que d'activer le mode avion officiel de Windows.
 - **Changement de sortie audio** : il passe par la même interface que les paramètres son de Windows,
   qui n'est pas documentée par Microsoft ; une future mise à jour de Windows pourrait la changer.
 - **Notifications des autres applis** : Windows demande une autorisation la première fois.
 - **Bibliothèque Epic complète** : il faut le launcher Epic (pas de connexion au compte).
-- Si MonBureau est arrêté brutalement (Gestionnaire des tâches), la barre des tâches Windows peut rester cachée :
+- Si Nacre est arrêté brutalement (Gestionnaire des tâches), la barre des tâches Windows peut rester cachée :
   le zip contient **Secours - remettre la barre Windows** pour la faire revenir.
 
 ### À venir
@@ -197,9 +203,9 @@ Une idée, un bug ? Ouvre une [issue](../../issues).
 
 ## Tes données
 
-Tout reste sur ton PC. Les réglages sont dans `%APPDATA%\MonBureau\settings.json` (ta clé API Steam y est gardée
-si tu en mets une, jamais ailleurs) et le cache des images dans `%LOCALAPPDATA%\MonBureau`.
-MonBureau ne contacte que Steam (covers des jeux, et ta bibliothèque si tu lui donnes une clé API)
+Tout reste sur ton PC. Les réglages sont dans `%APPDATA%\Nacre\settings.json` (ta clé API Steam y est gardée
+si tu en mets une, jamais ailleurs) et le cache des images dans `%LOCALAPPDATA%\Nacre`.
+Nacre ne contacte que Steam (covers des jeux, et ta bibliothèque si tu lui donnes une clé API)
 et Open-Meteo pour le widget Météo (seulement la ville choisie), ainsi que la page GitHub du projet
 pour savoir s'il existe une nouvelle version (aucune donnée envoyée). Le widget Consommation IA lit les journaux
 de Claude Code et Codex sur ton PC ; si tu lui donnes une clé d'API, il ne l'envoie qu'au service concerné.
@@ -215,7 +221,7 @@ La recherche des mises à jour se coupe dans **Paramètres > Général > Mises �
 
 - Committers and reviewers: [loris-d744](https://github.com/loris-d744)
 - Approvers: [loris-d744](https://github.com/loris-d744)
-- Privacy policy: see [Tes données](#tes-données) above. MonBureau only contacts Steam (game covers, and your library
+- Privacy policy: see [Tes données](#tes-données) above. Nacre only contacts Steam (game covers, and your library
   if you give it an API key), Open-Meteo (the city you chose, for the Weather widget) and this GitHub page
   (to check for updates; can be turned off). Nothing else leaves your PC.
 
@@ -229,17 +235,17 @@ C# / WPF, .NET 8. Il faut le [SDK .NET 8](https://dotnet.microsoft.com/download)
 
 | Commande | Effet |
 |---|---|
-| `dotnet run --project src/MonBureau` | lancer depuis le code |
+| `dotnet run --project src/Nacre` | lancer depuis le code |
 | `scripts\installer.ps1` | compiler et installer sa copie de développement |
 | `scripts\creer-release.ps1` | construire le zip public dans `artifacts\` (programme autonome, .NET compris) |
-| `MonBureau.exe --quitter` | fermer MonBureau et remettre la barre Windows |
-| `MonBureau.exe --restaurer-barre` | remettre la barre Windows (secours) |
-| `MonBureau.exe --diagnostic rapport.txt` | lister les applis et jeux détectés, sans toucher au bureau |
-| `MonBureau.exe --capture dossier` | test : photographie chaque fenêtre puis quitte |
-| `MonBureau.exe --vitrine dossier` | captures de l'écran pour cette page |
+| `Nacre.exe --quitter` | fermer Nacre et remettre la barre Windows |
+| `Nacre.exe --restaurer-barre` | remettre la barre Windows (secours) |
+| `Nacre.exe --diagnostic rapport.txt` | lister les applis et jeux détectés, sans toucher au bureau |
+| `Nacre.exe --capture dossier` | test : photographie chaque fenêtre puis quitte |
+| `Nacre.exe --vitrine dossier` | captures de l'écran pour cette page |
 
 ```
-src/MonBureau/
+src/Nacre/
   App*.cs              démarrage, modes de commande, tests
   Views/               bureau, dock et petits docks, widgets, verre, menu de jeux, paramètres
   Services/            applis et jeux, covers, son, barre Windows, thème, réglages

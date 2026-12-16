@@ -1,0 +1,300 @@
+<Window x:Class="Nacre.Views.DesktopWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Nacre.Views"
+        Title="Nacre" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="Transparent" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextMain}"
+        UseLayoutRounding="True">
+
+    <Window.Resources>
+        <!-- Tuile d'application -->
+        <DataTemplate x:Key="AppTile">
+            <Button Style="{StaticResource Flat}" Width="132" Height="132" Margin="4" Click="App_Click" ToolTip="{Binding Name}">
+                <Button.ContextMenu>
+                    <ContextMenu Opened="AppMenu_Opened">
+                        <MenuItem Header="Ouvrir" Click="App_Click"/>
+                        <MenuItem Header="Ajouter à Mes applis" Click="AppHome_Click"/>
+                        <MenuItem Header="Ajouter au dock" Click="AppDock_Click"/>
+                        <MenuItem Header="Ranger dans les jeux" Click="AppToGame_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Masquer" Click="AppHide_Click"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <StackPanel>
+                    <Grid Width="58" Height="58">
+                        <Border x:Name="fallback" CornerRadius="13" Background="{DynamicResource AccentSoft}" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Initial}" FontSize="24" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="Fant"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Name}" Width="120" MaxHeight="38" Margin="0,10,0,0" FontSize="13.5"
+                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                    <Setter TargetName="fallback" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Grande tuile de « Mes applis » -->
+        <DataTemplate x:Key="HomeTile">
+            <Button Style="{StaticResource Flat}" Width="168" Height="164" Margin="10,8" Click="App_Click" ToolTip="{Binding Name}">
+                <Button.ContextMenu>
+                    <ContextMenu Opened="AppMenu_Opened">
+                        <MenuItem Header="Ouvrir" Click="App_Click"/>
+                        <MenuItem Header="Retirer de Mes applis" Click="AppHome_Click"/>
+                        <MenuItem Header="Ajouter au dock" Click="AppDock_Click"/>
+                        <MenuItem Header="Ranger dans les jeux" Click="AppToGame_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Masquer" Click="AppHide_Click"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <StackPanel>
+                    <Grid Width="76" Height="76">
+                        <Border x:Name="fallback" CornerRadius="18" Background="{DynamicResource AccentSoft}" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Initial}" FontSize="32" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <!-- Ombre sur une copie à part, pour garder l'icône nette -->
+                        <Image Source="{Binding Icon}" Opacity="0.55">
+                            <Image.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.6"/></Image.Effect>
+                        </Image>
+                        <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="Fant"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Name}" Width="156" MaxHeight="42" Margin="0,14,0,0" FontSize="15"
+                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                    <Setter TargetName="fallback" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Tuile de jeu (cover) -->
+        <DataTemplate x:Key="GameTile">
+            <Button Style="{StaticResource Flat}" Width="184" Height="318" Margin="6" Padding="0,8,0,0" Click="Game_Click" ToolTip="{Binding Name}">
+                <Button.ContextMenu>
+                    <ContextMenu Opened="GameMenu_Opened">
+                        <MenuItem Header="Jouer" Click="Game_Click"/>
+                        <MenuItem Header="Renommer…" Click="GameRename_Click"/>
+                        <MenuItem Header="Changer la cover…" Click="GameCover_Click"/>
+                        <MenuItem Header="Ouvrir le dossier du jeu" Click="GameFolder_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Ranger dans les applications" Click="GameToApp_Click"/>
+                        <MenuItem Header="Masquer" Click="GameHide_Click"/>
+                        <MenuItem Header="Retirer ce jeu ajouté à la main" Click="GameRemove_Click" Visibility="Collapsed"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <StackPanel Width="168" VerticalAlignment="Top">
+                    <Grid x:Name="art" Width="168" Height="252">
+                        <!-- Sans cover : dégradé + icône + nom -->
+                        <Border CornerRadius="10">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#3A4A7A" Offset="0"/>
+                                    <GradientStop Color="#221C33" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <StackPanel VerticalAlignment="Center" Margin="10">
+                                <Image x:Name="iconImg" Source="{Binding Cover}" Width="56" Height="56" Visibility="Collapsed"
+                                       RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+                        <!-- Cover -->
+                        <Border x:Name="cover" CornerRadius="10" Visibility="Collapsed">
+                            <Border.Background>
+                                <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/>
+                            </Border.Background>
+                        </Border>
+                        <Border x:Name="notInstalled" CornerRadius="6" Background="#B3000000" Padding="7,3" Margin="7"
+                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed">
+                            <TextBlock Text="&#xE896; Non installé" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI" FontSize="11"/>
+                        </Border>
+                    </Grid>
+                    <!-- Nom et plateforme sous la cover (rien ne cache le logo du jeu) -->
+                    <TextBlock Text="{Binding Name}" Margin="2,9,2,0" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding PlatformLabel}" Margin="2,2,2,0" FontSize="12" Foreground="{StaticResource TextDim}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding HasCover}" Value="True">
+                    <Setter TargetName="cover" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsIconCover}" Value="True">
+                    <Setter TargetName="iconImg" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Installed}" Value="False">
+                    <Setter TargetName="art" Property="Opacity" Value="0.55"/>
+                    <Setter TargetName="notInstalled" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+
+        <ItemsPanelTemplate x:Key="Wrap">
+            <WrapPanel HorizontalAlignment="Center"/>
+        </ItemsPanelTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" MouseRightButtonUp="Root_RightClick" MouseLeftButtonDown="Root_LeftDown">
+        <!-- Image du fond : cachée quand un fond animé (Wallpaper Engine) se voit à travers, mais toujours utilisée pour le flou du verre -->
+        <Grid x:Name="WallpaperHost" IsHitTestVisible="False"><Image x:Name="Wallpaper" Stretch="UniformToFill"/></Grid>
+        <Rectangle x:Name="Shade" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#26000000" Offset="0"/>
+                    <GradientStop Color="#66000000" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Widgets, posés librement sur tout l'écran (marges réglées dans le code) -->
+        <Canvas x:Name="WidgetLayer" Margin="24"/>
+        <!-- Zones réservées (heure, dock, boutons), montrées pendant la mise en place des widgets -->
+        <Canvas x:Name="ZoneLayer" Margin="24" IsHitTestVisible="False" Visibility="Collapsed"/>
+
+        <!-- Contenu : les marges (zone centrale, barre du bas) sont réglées dans le code -->
+        <Grid x:Name="Body" Margin="40,34,40,18">
+
+            <!-- Horloge (+ barre du mode disposition) -->
+            <StackPanel x:Name="ClockPanel" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <TextBlock x:Name="ClockText" FontSize="150" FontWeight="Light" HorizontalAlignment="Center">
+                    <TextBlock.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.45"/></TextBlock.Effect>
+                </TextBlock>
+                <TextBlock x:Name="DateText" FontSize="26" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center" Margin="0,-14,0,0"/>
+                <Border x:Name="EditBar" Visibility="Hidden" Margin="0,18,0,0" HorizontalAlignment="Center" CornerRadius="22"
+                        Background="#59101218" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1" Padding="18,7,7,7">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Glisse les widgets où tu veux" FontSize="15" VerticalAlignment="Center" Foreground="{StaticResource TextDim}"/>
+                        <Button Style="{StaticResource GlassButton}" Margin="14,0,0,0" Padding="16,7" Click="AddWidget_Click">
+                            <TextBlock Text="+ Ajouter" FontSize="15"/>
+                        </Button>
+                        <Button Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Padding="20,7" FontSize="15" Click="DoneEditing_Click">
+                            <TextBlock Text="Terminé"/>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Boutons en haut à droite -->
+            <StackPanel x:Name="TopButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button Style="{StaticResource GlassButton}" Click="AddWidget_Click" Margin="0,0,10,0" Padding="14,12" ToolTip="Ajouter un widget">
+                    <TextBlock Text="&#xF0E2;" FontFamily="{StaticResource IconFont}" FontSize="19"/>
+                </Button>
+                <Button Style="{StaticResource GlassButton}" Click="GameMenu_Click" Margin="0,0,10,0" Padding="20,12">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="19" VerticalAlignment="Center"/>
+                        <TextBlock Text="Menu jeux" Margin="10,0,0,0" FontSize="16" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource GlassButton}" Click="Settings_Click" Padding="14,12" ToolTip="Paramètres de Nacre">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="19"/>
+                </Button>
+            </StackPanel>
+
+            <!-- Voile derrière le panneau déplié (un clic dessus referme) -->
+            <Rectangle x:Name="Scrim" Fill="#59000000" Opacity="0" Visibility="Collapsed" Margin="-2000"
+                       MouseLeftButtonDown="Scrim_Click"/>
+
+        </Grid>
+        <!-- Panneau applis et jeux : il naît à la place du dock (fenêtre du dock) et se déplie en grand -->
+            <Grid x:Name="Shell" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="460" Height="96" Visibility="Collapsed">
+                <!-- Ombre sur un calque à part : sur le panneau lui-même, elle flouterait tout son contenu -->
+                <Border x:Name="ShellShadow" CornerRadius="30" Background="#C0000000">
+                    <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.4" Direction="270"/></Border.Effect>
+                </Border>
+                <local:Glass x:Name="ShellGlass" CornerRadius="30">
+                    <Grid>
+                        <!-- Panneau déplié : la taille finale est fixée dans le code, le verre le dévoile en grandissant -->
+                        <DockPanel x:Name="PanelContent" HorizontalAlignment="Center" VerticalAlignment="Bottom" Opacity="0" Visibility="Collapsed" Margin="0">
+                            <Grid DockPanel.Dock="Top" Margin="26,22,20,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Height="52" CornerRadius="26" Background="#33000000" BorderBrush="#33FFFFFF" BorderThickness="1" MaxWidth="760" HorizontalAlignment="Left" Width="760">
+                                    <Grid Margin="20,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="17" VerticalAlignment="Center" Foreground="{StaticResource TextDim}"/>
+                                        <TextBlock x:Name="SearchHint" Grid.Column="1" Margin="14,0,0,0" Text="Rechercher une appli ou un jeu…"
+                                                   Foreground="{StaticResource TextDim}" FontSize="17" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                        <TextBox x:Name="SearchBox" Grid.Column="1" Margin="14,0,0,0" Style="{StaticResource SearchBox}" FontSize="17"
+                                                 TextChanged="Search_TextChanged" PreviewKeyDown="Search_KeyDown"/>
+                                    </Grid>
+                                </Border>
+                                <Button Grid.Column="1" Style="{StaticResource GlassButton}" Padding="14,12" Click="Collapse_Click" ToolTip="Replier (Échap)">
+                                    <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="17"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Onglets à gauche, tri et filtres à droite ; sur un écran étroit, tri et filtres passent dessous (voir FitHeader) -->
+                            <Grid x:Name="HeaderRow" DockPanel.Dock="Top" Margin="26,0,30,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border x:Name="TabsBox" Background="#33000000" CornerRadius="24" Padding="4" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="TabApps" Style="{StaticResource Segment}" GroupName="tab" Content="Mes applis" Checked="Tab_Checked"/>
+                                        <RadioButton x:Name="TabGames" Style="{StaticResource Segment}" GroupName="tab" Content="Jeux" Checked="Tab_Checked"/>
+                                        <RadioButton x:Name="TabAll" Style="{StaticResource Segment}" GroupName="tab" Content="Toutes les applis" Checked="Tab_Checked"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <WrapPanel x:Name="AppControls" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="name" Content="Nom" Checked="AppSort_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="recent" Content="Récent" Checked="AppSort_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="used" Content="Plus utilisé" Checked="AppSort_Checked"/>
+                                </WrapPanel>
+
+                                <WrapPanel x:Name="GameControls" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="all" Content="Tous" Checked="GameFilter_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="installed" Content="Installés" Checked="GameFilter_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="unofficial" Content="Moddés &amp; non officiels" Checked="GameFilter_Checked"/>
+                                    <Border Width="1" Height="22" Background="#33FFFFFF" Margin="6,0,12,0"/>
+                                    <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="recent" Content="Récent" Checked="GameSort_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="name" Content="A → Z" Checked="GameSort_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="playtime" Content="Temps de jeu" Checked="GameSort_Checked"/>
+                                    <RadioButton Style="{StaticResource Chip}" GroupName="gamesort" Tag="platform" Content="Plateforme" Checked="GameSort_Checked"/>
+                                    <Button Style="{StaticResource GlassButton}" Padding="16,8" Margin="8,0,0,0" Click="AddGame_Click">
+                                        <TextBlock Text="+ Ajouter un jeu" FontSize="15"/>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="13" Foreground="{StaticResource TextDim}"
+                                       Margin="30,0,30,14" Visibility="Collapsed" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HomeHint" DockPanel.Dock="Bottom" FontSize="13" Foreground="{StaticResource TextDim}" HorizontalAlignment="Center"
+                                       Margin="0,0,0,14" Text="Clic droit sur une appli pour l'ajouter à Mes applis ou au dock."/>
+
+                            <Grid Margin="16,0,10,8">
+                                <ScrollViewer x:Name="AppsScroll" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="AppsList" ItemTemplate="{StaticResource AppTile}" ItemsPanel="{StaticResource Wrap}"/>
+                                </ScrollViewer>
+                                <ScrollViewer x:Name="GamesScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                    <ItemsControl x:Name="GamesList" ItemTemplate="{StaticResource GameTile}" ItemsPanel="{StaticResource Wrap}"/>
+                                </ScrollViewer>
+                                <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Margin="0,40"
+                                           Foreground="{StaticResource TextDim}" Text="Chargement…"/>
+                            </Grid>
+                        </DockPanel>
+                    </Grid>
+                </local:Glass>
+            </Grid>
+    </Grid>
+</Window>

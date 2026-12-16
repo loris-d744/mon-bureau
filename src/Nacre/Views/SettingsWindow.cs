@@ -1,0 +1,569 @@
+﻿using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Nacre.Models;
+using Nacre.Services;
+
+namespace Nacre.Views;
+
+/// <summary>Paramètres de Nacre.</summary>
+public static class SettingsWindow
+{
+    /// <param name="show">false : la fenêtre est seulement construite (mode test).</param>
+    public static Window Open(bool show = true, bool customTab = false, string? page = null)
+    {
+        var app = App.Current;
+        var s = app.Settings;
+        var w = Ui.DarkWindow(null, "Paramètres de Nacre", 920);
+        var chip = (Style)Application.Current.Resources["Chip"];
+
+        // --- Steam ---
+        var key = Ui.TextBox(s.SteamApiKey ?? "");
+        var steamId = Ui.TextBox(s.SteamId64 ?? "");
+        var getKey = Ui.Button("Obtenir ma clé Steam");
+        getKey.Margin = new Thickness(0, 8, 0, 0);
+        getKey.HorizontalAlignment = HorizontalAlignment.Left;
+        getKey.Click += (_, _) => Process.Start(new ProcessStartInfo("https://steamcommunity.com/dev/apikey") { UseShellExecute = true });
+
+        // --- Fond ---
+        string? wallpaper = s.WallpaperPath;
+        var wpWindows = new RadioButton { Style = chip, GroupName = "wp", Content = T("Fond d'écran Windows"), IsChecked = wallpaper == null };
+        var wpCustom = new RadioButton { Style = chip, GroupName = "wp", Content = T("Image perso…"), IsChecked = wallpaper != null };
+        var wpLabel = new TextBlock { Text = wallpaper != null ? Path.GetFileName(wallpaper) : "", FontSize = 12, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("#B3FFFFFF") };
+        wpWindows.Checked += (_, _) => { wallpaper = null; wpLabel.Text = ""; };
+        wpCustom.Click += (_, _) =>
+        {
+            var dlg = new OpenFileDialog { Title = T("Image de fond du bureau"), Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp" };
+            if (dlg.ShowDialog(w) == true) { wallpaper = dlg.FileName; wpLabel.Text = Path.GetFileName(wallpaper); }
+            else if (wallpaper == null) wpWindows.IsChecked = true;
+        };
+
+        // --- Démarrage ---
+        var startOn = new RadioButton { Style = chip, GroupName = "start", Content = T("Oui"), IsChecked = s.StartWithWindows };
+        var startOff = new RadioButton { Style = chip, GroupName = "start", Content = T("Non"), IsChecked = !s.StartWithWindows };
+
+        // --- Langue ---
+        string lang = s.Language;
+        var langRow = new WrapPanel();
+        foreach (var (code, name) in new[] { ("auto", T("Comme Windows")) }.Concat(Languages))
+        {
+            var rb = new RadioButton { Style = chip, GroupName = "lang", Content = name, IsChecked = lang == code };
+            rb.Checked += (_, _) => lang = code;
+            langRow.Children.Add(rb);
+        }
+
+        // --- Mises à jour ---
+        var updOn = new RadioButton { Style = chip, GroupName = "upd", Content = T("Automatiques"), IsChecked = s.AutoUpdate };
+        var updOff = new RadioButton { Style = chip, GroupName = "upd", Content = T("Non"), IsChecked = !s.AutoUpdate };
+        var updNow = Ui.Button(T("Rechercher maintenant"));
+        updNow.Margin = new Thickness(8, 0, 0, 0);
+        var updStatus = new TextBlock { FontSize = 12, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("#B3FFFFFF"), Text = Updater.Status };
+        void OnUpd() => updStatus.Text = Updater.Status;
+        Updater.StatusChanged += OnUpd;
+        w.Closed += (_, _) => Updater.StatusChanged -= OnUpd;
+        updNow.Click += (_, _) => _ = Updater.CheckAsync(manual: true);
+
+        // --- Masqués ---
+        var unhide = Ui.Button(T("Réafficher les éléments masqués ({0})", s.Hidden.Count));
+        unhide.Margin = new Thickness(0);
+        unhide.HorizontalAlignment = HorizontalAlignment.Left;
+        unhide.IsEnabled = s.Hidden.Count > 0;
+        unhide.Click += (_, _) => { app.Library.UnhideAll(); unhide.IsEnabled = false; ((TextBlock)unhide.Content).Text = T("Réafficher les éléments masqués ({0})", 0); };
+
+        // --- Personnaliser : les réglages s'appliquent en direct ; « Fermer » sans enregistrer revient en arrière ---
+        var theme = s.Theme.Copy();
+        bool saved = false;
+        w.Closed += (_, _) => { if (!saved) Theme.Apply(s.Theme); };
+
+        var save = Ui.Button("Enregistrer", primary: true);
+        var cancel = Ui.Button("Fermer");
+        cancel.Click += (_, _) => w.Close();
+        save.Click += (_, _) =>
+        {
+            saved = true;
+            s.Theme = theme.Copy();
+            Theme.Apply(s.Theme);
+            bool steamChanged = (s.SteamApiKey ?? "") != key.Text.Trim() || (s.SteamId64 ?? "") != steamId.Text.Trim();
+            s.SteamApiKey = string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
+            s.SteamId64 = string.IsNullOrWhiteSpace(steamId.Text) ? null : steamId.Text.Trim();
+            s.WallpaperPath = wallpaper;
+            s.StartWithWindows = startOn.IsChecked == true;
+            s.AutoUpdate = updOn.IsChecked == true;
+            bool langChanged = Resolve(lang) != Resolve(s.Language);
+            s.Language = lang;
+            App.SetStartWithWindows(s.StartWithWindows);
+            s.Save();
+            app.RefreshWallpaper();
+            if (steamChanged) _ = app.Library.LoadAsync();
+            w.Close();
+            if (langChanged) app.Restart();
+        };
+
+        var general = new StackPanel();
+        var panel = general;
+
+        panel.Children.Add(Ui.Label("Bibliothèque Steam complète (jeux non installés compris) — clé API Steam :"));
+        panel.Children.Add(key);
+        panel.Children.Add(getKey);
+        panel.Children.Add(Ui.Label("SteamID64 (détecté automatiquement) :"));
+        panel.Children.Add(steamId);
+
+        panel.Children.Add(Ui.Label("Fond du bureau"));
+        panel.Children.Add(Ui.Row(wpWindows, wpCustom, wpLabel));
+
+        panel.Children.Add(Ui.Label("Lancer Nacre au démarrage de Windows"));
+        panel.Children.Add(Ui.Row(startOn, startOff));
+
+        panel.Children.Add(Ui.Label(T("Langue")));
+        panel.Children.Add(langRow);
+
+        panel.Children.Add(Ui.Label(T("Mises à jour")));
+        panel.Children.Add(Ui.Row(updOn, updOff, updNow, updStatus));
+
+        panel.Children.Add(Ui.Label("Éléments masqués"));
+        panel.Children.Add(unhide);
+
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "";
+
+        // --- Onglets : une liste à gauche, la page choisie à droite ---
+        var nav = new StackPanel();
+        var content = new Border();
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content, Padding = new Thickness(0, 0, 10, 0) };
+        string current = page ?? (customTab ? "Apparence" : "Général");
+        void Build()
+        {
+            nav.Children.Clear();
+            var pages = new List<(string name, string glyph, UIElement body)> { ("Général", "", general) };
+            pages.AddRange(Customize(w, () => theme, t => theme = t, Build));
+            if (!pages.Any(p => p.name == current)) current = "Général";
+            foreach (var (name, glyph, body) in pages)
+            {
+                var item = new RadioButton
+                {
+                    Style = (Style)Application.Current.Resources["NavItem"], GroupName = "nav", IsChecked = name == current,
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children =
+                        {
+                            new TextBlock { Text = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 15, Width = 22, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) },
+                            new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center },
+                        },
+                    },
+                };
+                item.Checked += (_, _) => { current = name; content.Child = body; scroll.ScrollToTop(); };
+                nav.Children.Add(item);
+                if (name == current) content.Child = body;
+            }
+        }
+        Build();
+
+        var left = new DockPanel { Width = 210, Margin = new Thickness(0, 0, 22, 0) };
+        var title = Ui.Title("Paramètres");
+        DockPanel.SetDock(title, Dock.Top);
+        left.Children.Add(title);
+        var ver = new TextBlock { Text = $"Nacre {version}", Opacity = 0.45, FontSize = 12, Margin = new Thickness(12, 10, 0, 0) };
+        DockPanel.SetDock(ver, Dock.Bottom);
+        left.Children.Add(ver);
+        left.Children.Add(nav);
+
+        // Hauteur fixe : la fenêtre ne change pas de taille d'un onglet à l'autre
+        double height = Math.Clamp(SystemParameters.WorkArea.Height - 220 - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band), 380, 640);
+        var right = new DockPanel();
+        var buttons = Ui.Buttons(cancel, save);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        right.Children.Add(buttons);
+        scroll.Height = height;
+        right.Children.Add(scroll);
+
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.Children.Add(left);
+        Grid.SetColumn(right, 1);
+        root.Children.Add(right);
+        w.Content = Ui.Frame(root);
+        if (show) w.ShowDialog();
+        return w;
+    }
+
+    // =================================================================== Applis du dock
+
+    /// <summary>
+    /// La liste des applis du dock : les remettre dans l'ordre, les retirer, en ajouter d'autres.
+    /// S'applique tout de suite (comme le clic droit sur le dock), sans attendre « Enregistrer ».
+    /// </summary>
+    private static UIElement DockAppsEditor(Brush dim)
+    {
+        var lib = App.Current.Library;
+        var flat = (Style)Application.Current.Resources["Flat"];
+        var iconFont = (FontFamily)Application.Current.Resources["IconFont"];
+        var root = new StackPanel();
+        var list = new StackPanel();
+        var picker = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        var search = Ui.TextBox();
+        var results = new StackPanel();
+
+        Button Glyph(string glyph, string tip, Action onClick, bool enabled = true)
+        {
+            var b = new Button
+            {
+                Style = flat, ToolTip = tip, IsEnabled = enabled, Width = 32, Height = 32, Opacity = enabled ? 1 : 0.3,
+                Content = new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            b.Click += (_, _) => { onClick(); Refresh(); };
+            return b;
+        }
+
+        FrameworkElement AppLabel(AppItem a) => new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                new Image { Source = a.Icon, Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) },
+                new TextBlock { Text = a.Name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+            },
+        };
+
+        void Refresh()
+        {
+            list.Children.Clear();
+            var dock = lib.Dock;
+            if (dock.Count == 0)
+                list.Children.Add(new TextBlock { Text = T("Le dock est vide : ajoute une appli ci-dessous."), FontSize = 13, Foreground = dim, Margin = new Thickness(0, 2, 0, 4) });
+            for (int i = 0; i < dock.Count; i++)
+            {
+                var a = dock[i];
+                var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var buttons = Ui.Row(
+                    Glyph("", "Vers la gauche", () => lib.MoveInDock(a, -1), i > 0),
+                    Glyph("", "Vers la droite", () => lib.MoveInDock(a, 1), i < dock.Count - 1),
+                    Glyph("", "Retirer du dock", () => lib.SetInDock(a, false)));
+                Grid.SetColumn(buttons, 1);
+                row.Children.Add(AppLabel(a));
+                row.Children.Add(buttons);
+                list.Children.Add(row);
+            }
+            FillResults();
+        }
+
+        // Toutes les applis installées qui ne sont pas déjà dans le dock (une seule fois chacune)
+        void FillResults()
+        {
+            results.Children.Clear();
+            if (picker.Visibility != Visibility.Visible) return;
+            var q = search.Text.Trim();
+            var inDock = lib.Dock.Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var apps = lib.AllApps
+                .Where(a => !inDock.Contains(a.Name) && (q.Length == 0 || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                .DistinctBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Take(60).ToList();
+            if (apps.Count == 0)
+                results.Children.Add(new TextBlock { Text = T("Aucune appli trouvée."), FontSize = 13, Foreground = dim, Margin = new Thickness(4) });
+            foreach (var a in apps)
+            {
+                var b = new Button { Style = flat, Content = AppLabel(a), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 4, 6, 4), ToolTip = T("Ajouter au dock") };
+                b.Click += (_, _) => { lib.SetInDock(a, true); Refresh(); };
+                results.Children.Add(b);
+            }
+        }
+
+        var add = Ui.Button("Ajouter une appli…");
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.Margin = new Thickness(0, 6, 0, 0);
+        add.Click += (_, _) =>
+        {
+            bool open = picker.Visibility != Visibility.Visible;
+            picker.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            add.Content = open ? "Fermer la liste" : "Ajouter une appli…";
+            if (open) { FillResults(); search.Focus(); }
+        };
+        search.TextChanged += (_, _) => FillResults();
+        picker.Children.Add(search);
+        picker.Children.Add(new ScrollViewer { MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = results, Margin = new Thickness(0, 6, 0, 0) });
+
+        root.Children.Add(list);
+        root.Children.Add(add);
+        root.Children.Add(picker);
+        root.Children.Add(new TextBlock
+        {
+            Text = T("Les changements s'appliquent tout de suite. Clic droit sur une icône du dock ou du panneau des applis marche aussi."),
+            FontSize = 12, Foreground = dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+        });
+        Refresh();
+        return root;
+    }
+
+    // =================================================================== Personnaliser
+
+    private static readonly (string name, string hex)[] Presets =
+    {
+        ("Bleu", "#5B7CFA"), ("Indigo", "#7C6BFA"), ("Violet", "#B06BFA"), ("Rose", "#F25C9A"), ("Rouge", "#F2545B"),
+        ("Orange", "#F59E3B"), ("Jaune", "#E8C33A"), ("Vert", "#3FC27A"), ("Turquoise", "#2EC4C9"), ("Gris", "#9AA3B5"),
+    };
+
+    /// <summary>
+    /// L'onglet « Personnaliser ». Chaque réglage s'applique tout de suite à tout le bureau (aperçu en direct).
+    /// <paramref name="host"/> permet de reconstruire l'onglet après « Par défaut ».
+    /// </summary>
+    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild)
+    {
+        var t = get();
+        var chip = (Style)Application.Current.Resources["Chip"];
+        var dim = Ui.B("#B3FFFFFF");
+        void Preview() => Theme.Apply(t);
+
+        var pages = new List<(string name, string glyph, UIElement body)>();
+        StackPanel panel = null!;
+        void Page(string name, string glyph) { panel = new StackPanel(); pages.Add((name, glyph, panel)); }
+
+        // --- Couleur du thème ---
+        Page("Apparence", "\uE790");
+        panel.Children.Add(Section("Couleur du thème"));
+        var colorName = new TextBlock { FontSize = 13, Foreground = dim, Margin = new Thickness(0, 0, 0, 8) };
+        var swatches = new WrapPanel();
+        void ShowName()
+        {
+            colorName.Text = t.Accent == "windows" ? "Couleur de Windows (suit tes réglages Windows)"
+                : Presets.FirstOrDefault(p => p.hex.Equals(t.Accent, StringComparison.OrdinalIgnoreCase)).name ?? T("Perso ({0})", t.Accent);
+        }
+        void Refresh()
+        {
+            swatches.Children.Clear();
+            foreach (var (name, hex) in Presets) swatches.Children.Add(Swatch(name, (Color)ColorConverter.ConvertFromString(hex), null, t.Accent.Equals(hex, StringComparison.OrdinalIgnoreCase), () => Pick(hex)));
+            swatches.Children.Add(Swatch("Couleur de Windows", Theme.WindowsAccent() ?? Theme.DefaultAccent, "", t.Accent == "windows", () => Pick("windows")));
+            bool custom = t.Accent != "windows" && !Presets.Any(p => p.hex.Equals(t.Accent, StringComparison.OrdinalIgnoreCase));
+            swatches.Children.Add(Swatch("Couleur perso…", custom ? Theme.AccentOf(t) : Color.FromArgb(0x30, 255, 255, 255), "", custom, AskCustom));
+            ShowName();
+        }
+        void Pick(string accent) { t.Accent = accent; Preview(); Refresh(); }
+        void AskCustom()
+        {
+            var answer = InputWindow.Ask(w, "Couleur perso", "Code couleur (par ex. #FF8800) :", Theme.Hex(Theme.AccentOf(t)));
+            if (answer == null) return;
+            var hex = answer.Trim();
+            if (!hex.StartsWith('#')) hex = "#" + hex;
+            try { var c = (Color)ColorConverter.ConvertFromString(hex); Pick(Theme.Hex(c)); }
+            catch { MessageBox.Show(w, T("Ce code couleur n'est pas reconnu.\nExemple : #FF8800"), "Nacre"); }
+        }
+        Refresh();
+        panel.Children.Add(colorName);
+        panel.Children.Add(swatches);
+
+        // --- Verre liquide ---
+        panel.Children.Add(Section("Fond des docks et widgets"));
+        panel.Children.Add(TextChips("surface", new[] { ("Verre liquide", "glass"), ("Uni", "solid"), ("Légèrement ombré", "shaded") }, t.Surface, v => { t.Surface = v; Preview(); }));
+        panel.Children.Add(new TextBlock { Text = T("En uni ou ombré, la teinte sombre, la couleur et les reflets ci-dessous s'appliquent aussi."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        panel.Children.Add(Section("Verre liquide"));
+        string Pct(double v) => $"{Math.Round(v * 100)} %";
+        panel.Children.Add(SliderRow("Transparence", 0, 1, t.Clarity, Pct, v => { t.Clarity = v; Preview(); }));
+        panel.Children.Add(SliderRow("Flou", 0, 60, t.Blur, v => $"{Math.Round(v)}", v => { t.Blur = v; Preview(); }));
+        panel.Children.Add(SliderRow("Teinte sombre", 0, 0.6, t.Darkness, Pct, v => { t.Darkness = v; Preview(); }));
+        panel.Children.Add(SliderRow("Couleur dans le verre", 0, 1, t.ColorTint, Pct, v => { t.ColorTint = v; Preview(); }));
+        panel.Children.Add(SliderRow("Reflets et liseré", 0, 1, t.Rim, Pct, v => { t.Rim = v; Preview(); }));
+        panel.Children.Add(SliderRow("Arrondi des coins", 0.4, 1.4, t.Roundness, Pct, v => { t.Roundness = v; Preview(); }));
+
+        // --- Dock ---
+        Page("Dock", "\uE8A9");
+        panel.Children.Add(Section("Dock"));
+        panel.Children.Add(Ui.Label("Taille des icônes"));
+        panel.Children.Add(Chips("size", new[] { ("Petite", 48.0), ("Moyenne", 58.0), ("Grande", 68.0), ("Très grande", 76.0) }, t.DockIcon, v => { t.DockIcon = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Grossissement au survol"));
+        panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Affichage du dock"));
+        panel.Children.Add(Chips("hide", new[] { ("Se cache quand une fenêtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
+        panel.Children.Add(Ui.Label("Pour faire ressortir le dock caché, poser la souris tout en bas de l'écran…"));
+        panel.Children.Add(TextChips("reveal", new[] { ("Juste sous le dock", "dock"), ("N'importe où en bas", "edge") }, t.DockReveal, v => { t.DockReveal = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Petits docks (corbeille, son, réseau…)"));
+        panel.Children.Add(TextChips("corners", new[] { ("Se cachent comme le dock", "1"), ("Toujours visibles", "0") }, t.AutoHideCorners ? "1" : "0", v => { t.AutoHideCorners = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Aperçu des fenêtres au survol d'une icône"));
+        panel.Children.Add(TextChips("previews", new[] { ("Affiché", "1"), ("Aucun", "0") }, t.DockPreviews ? "1" : "0", v => { t.DockPreviews = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Applis du dock"));
+        panel.Children.Add(DockAppsEditor(dim));
+
+        // --- Dynamic Island ---
+        Page("Dynamic Island", "\uE7C4");
+        panel.Children.Add(Section("Dynamic Island"));
+        panel.Children.Add(new TextBlock { Text = T("Elle sort quand la souris touche le haut de l'écran, au milieu — même en y glissant un fichier."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(TextChips("island", new[] { ("Activée", "1"), ("Désactivée", "0") }, t.IslandEnabled ? "1" : "0", v => { t.IslandEnabled = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Ce qu'elle montre"));
+        var parts = new WrapPanel();
+        parts.Children.Add(Toggle("Musique en cours", t.IslandMusic, v => { t.IslandMusic = v; Preview(); }));
+        parts.Children.Add(Toggle("Étagère à fichiers", t.IslandShelf, v => { t.IslandShelf = v; Preview(); }));
+        parts.Children.Add(Toggle("Raccourcis d'applis", t.IslandApps, v => { t.IslandApps = v; Preview(); }));
+        panel.Children.Add(parts);
+        panel.Children.Add(SliderRow("Zone qui la fait sortir", 120, 900, t.IslandZone, v => $"{Math.Round(v)} px", v => { t.IslandZone = Math.Round(v); Preview(); }));
+
+        // --- Notifications ---
+        Page("Notifications", "\uEA8F");
+        panel.Children.Add(Section("Notifications"));
+        var notif = new WrapPanel();
+        notif.Children.Add(Toggle("Cloche dans le petit dock", t.NotifBell, v => { t.NotifBell = v; Preview(); }));
+        notif.Children.Add(Toggle("Bulles en haut à droite (à la place de celles de Windows)", t.NotifToasts, v => { t.NotifToasts = v; Preview(); }));
+        panel.Children.Add(notif);
+
+        // --- Horloge ---
+        Page("Horloge", "\uE823");
+        panel.Children.Add(Section("Horloge"));
+        panel.Children.Add(SliderRow("Taille", 60, 260, t.ClockSize, v => $"{Math.Round(v)}", v => { t.ClockSize = Math.Round(v); Preview(); }));
+        panel.Children.Add(Ui.Label("Police"));
+        var installed = new HashSet<string>(Fonts.SystemFontFamilies.Select(f => f.Source), StringComparer.OrdinalIgnoreCase);
+        var fonts = new List<(string label, string value)>();
+        foreach (var (label, family) in new[] { ("Segoe UI", "Segoe UI"), ("Variable", "Segoe UI Variable Display"), ("Bahnschrift", "Bahnschrift"), ("Georgia", "Georgia"), ("Consolas", "Consolas"), ("Cascadia", "Cascadia Code"), ("Impact", "Impact") })
+            if (installed.Contains(family)) fonts.Add((label, family));
+        if (!fonts.Any(f => f.value.Equals(t.ClockFont, StringComparison.OrdinalIgnoreCase))) fonts.Add((t.ClockFont, t.ClockFont));
+        var fontRow = TextChips("font", fonts.ToArray(), t.ClockFont, v => { t.ClockFont = v; Preview(); }, showFont: true);
+        var otherFont = new Button { Style = (Style)Application.Current.Resources["Flat"], Content = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(14, 6, 14, 6), Background = Ui.B("#26FFFFFF"), Child = new TextBlock { Text = T("Autre police…"), FontSize = 13 } }, Margin = new Thickness(0, 0, 6, 6) };
+        otherFont.Click += (_, _) =>
+        {
+            var answer = InputWindow.Ask(w, "Police de l'horloge", "Nom d'une police installée (par ex. Arial Black) :", t.ClockFont);
+            if (answer == null) return;
+            var name = installed.FirstOrDefault(f => f.Equals(answer.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name == null) { MessageBox.Show(w, T("Cette police n'est pas installée sur ce PC."), "Nacre"); return; }
+            t.ClockFont = name;
+            Preview();
+            rebuild(); // la nouvelle police apparaît dans la liste
+        };
+        fontRow.Children.Add(otherFont);
+        panel.Children.Add(fontRow);
+        panel.Children.Add(Ui.Label("Épaisseur"));
+        panel.Children.Add(TextChips("weight", new[] { ("Très fine", "Thin"), ("Fine", "Light"), ("Normale", "Normal"), ("Grasse", "Bold") }, t.ClockWeight, v => { t.ClockWeight = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Couleur"));
+        var clockColors = new WrapPanel();
+        void RefreshClockColors()
+        {
+            clockColors.Children.Clear();
+            clockColors.Children.Add(Swatch("Blanc", Colors.White, null, t.ClockColor.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase), () => PickClock("#FFFFFF")));
+            clockColors.Children.Add(Swatch("Couleur du thème", Theme.AccentOf(t), "", t.ClockColor == "accent", () => PickClock("accent")));
+            foreach (var (name, hex) in Presets) clockColors.Children.Add(Swatch(name, (Color)ColorConverter.ConvertFromString(hex), null, t.ClockColor.Equals(hex, StringComparison.OrdinalIgnoreCase), () => PickClock(hex)));
+            bool custom = t.ClockColor != "accent" && !t.ClockColor.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) && !Presets.Any(p => p.hex.Equals(t.ClockColor, StringComparison.OrdinalIgnoreCase));
+            Color customColor = Color.FromArgb(0x30, 255, 255, 255);
+            if (custom) try { customColor = (Color)ColorConverter.ConvertFromString(t.ClockColor); } catch { }
+            clockColors.Children.Add(Swatch("Couleur perso…", customColor, "", custom, AskClockColor));
+        }
+        void PickClock(string color) { t.ClockColor = color; Preview(); RefreshClockColors(); }
+        void AskClockColor()
+        {
+            var answer = InputWindow.Ask(w, "Couleur de l'horloge", "Code couleur (par ex. #FF8800) :", t.ClockColor.StartsWith('#') ? t.ClockColor : "#FFFFFF");
+            if (answer == null) return;
+            var hex = answer.Trim();
+            if (!hex.StartsWith('#')) hex = "#" + hex;
+            try { var c = (Color)ColorConverter.ConvertFromString(hex); PickClock(Theme.Hex(c)); }
+            catch { MessageBox.Show(w, T("Ce code couleur n'est pas reconnu.\nExemple : #FF8800"), "Nacre"); }
+        }
+        RefreshClockColors();
+        panel.Children.Add(clockColors);
+        panel.Children.Add(Ui.Label("Format"));
+        panel.Children.Add(TextChips("format", new[] { ("14:05", "24"), ("14:05:32", "24s"), ("2:05 PM", "12") }, t.ClockFormat, v => { t.ClockFormat = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Date sous l'heure"));
+        panel.Children.Add(TextChips("date", new[] { ("Afficher", "1"), ("Masquer", "0") }, t.ClockDate ? "1" : "0", v => { t.ClockDate = v == "1"; Preview(); }));
+
+        // --- Par défaut ---
+        var reset = Ui.Button("Tout remettre par défaut");
+        reset.Margin = new Thickness(0, 16, 0, 0);
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Click += (_, _) =>
+        {
+            var fresh = new ThemeSettings();
+            set(fresh);
+            Theme.Apply(fresh);
+            rebuild();
+        };
+        ((StackPanel)pages[0].body).Children.Add(reset); // remet tout le style par défaut
+        // Le premier titre de chaque page colle au haut de la page
+        foreach (var (_, _, body) in pages)
+            if (body is StackPanel sp && sp.Children.Count > 0 && sp.Children[0] is FrameworkElement first) first.Margin = new Thickness(0, 0, 0, first.Margin.Bottom);
+        return pages;
+
+        // ------------------------------------------------------------ petits éléments
+
+        static TextBlock Section(string text) => new() { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) };
+
+        FrameworkElement SliderRow(string label, double min, double max, double value, Func<double, string> format, Action<double> onChange)
+        {
+            var name = new TextBlock { Text = label, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            var shown = new TextBlock { Text = format(value), FontSize = 13, Foreground = dim, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            var slider = new Slider { Style = (Style)Application.Current.Resources["ThemeSlider"], Minimum = min, Maximum = max, Value = value, Margin = new Thickness(12, 0, 12, 0) };
+            slider.ValueChanged += (_, e) => { shown.Text = format(e.NewValue); onChange(e.NewValue); };
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            Grid.SetColumn(slider, 1);
+            Grid.SetColumn(shown, 2);
+            row.Children.Add(name);
+            row.Children.Add(slider);
+            row.Children.Add(shown);
+            return row;
+        }
+
+        // Une case à cocher en forme de pastille (allumée = couleur du thème)
+        RadioButton Toggle(string label, bool on, Action<bool> onChange)
+        {
+            // Même pastille que les autres choix, mais chacune s'allume et s'éteint seule
+            var tb = new RadioButton { Content = (on ? "✓ " : "") + T(label), IsChecked = on, Style = chip, GroupName = Guid.NewGuid().ToString(), Margin = new Thickness(0, 0, 6, 6) };
+            tb.PreviewMouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                bool now = tb.IsChecked != true;
+                tb.IsChecked = now;
+                tb.Content = (now ? "✓ " : "") + T(label);
+                onChange(now);
+            };
+            return tb;
+        }
+
+        StackPanel Chips(string group, (string label, double value)[] choices, double current, Action<double> onPick)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (label, value) in choices)
+            {
+                var rb = new RadioButton { Style = chip, GroupName = group + w.GetHashCode(), Content = label, IsChecked = Math.Abs(value - current) < 0.01 };
+                rb.Checked += (_, _) => onPick(value);
+                row.Children.Add(rb);
+            }
+            return row;
+        }
+
+        WrapPanel TextChips(string group, (string label, string value)[] choices, string current, Action<string> onPick, bool showFont = false)
+        {
+            var row = new WrapPanel();
+            foreach (var (label, value) in choices)
+            {
+                var rb = new RadioButton { Style = chip, GroupName = group + w.GetHashCode(), IsChecked = value.Equals(current, StringComparison.OrdinalIgnoreCase) };
+                // Le nom de chaque police est écrit dans cette police
+                rb.Content = showFont ? new TextBlock { Text = label, FontFamily = new FontFamily(value) } : label;
+                rb.Checked += (_, _) => onPick(value);
+                row.Children.Add(rb);
+            }
+            return row;
+        }
+
+        static Button Swatch(string tip, Color color, string? glyph, bool selected, Action onClick)
+        {
+            var dot = new Border
+            {
+                Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = new SolidColorBrush(color),
+                Child = glyph == null ? null : new TextBlock
+                {
+                    Text = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 13, Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            var ring = new Border
+            {
+                Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Padding = new Thickness(3),
+                BorderThickness = new Thickness(2), BorderBrush = selected ? Brushes.White : Brushes.Transparent, Child = dot,
+            };
+            var b = new Button { Style = (Style)Application.Current.Resources["Flat"], Content = ring, ToolTip = tip, Margin = new Thickness(0, 0, 6, 6) };
+            b.Click += (_, _) => onClick();
+            return b;
+        }
+    }
+}

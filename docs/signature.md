@@ -1,4 +1,4 @@
-# Signer MonBureau gratuitement avec SignPath
+# Signer Nacre gratuitement avec SignPath
 
 But : faire disparaître l'avertissement bleu « Windows a protégé votre ordinateur ».
 La SignPath Foundation signe gratuitement les projets open source. Le certificat est à son nom
@@ -10,24 +10,24 @@ Tout est déjà prêt dans le dépôt :
 - `.github/workflows/construire.yml` : GitHub construit le zip lui-même, à partir du code
   (obligatoire : SignPath ne signe que ce qui est construit par GitHub).
   La signature ne s'active que quand les réglages SignPath existent (étape 4).
-- `.signpath/artifact-configuration.xml` : ce qu'il faut signer (`MonBureau.exe`).
+- `.signpath/artifact-configuration.xml` : ce qu'il faut signer (`Nacre.exe`).
 - README : section « Code signing policy » (rôles et données personnelles), demandée par SignPath.
 
 ## 1. Avant de faire la demande
 
 - Activer la **double authentification** sur ton compte GitHub (obligatoire) :
   GitHub > Settings > Password and authentication > Two-factor authentication.
-- Vérifier que la construction marche : onglet **Actions** du dépôt > **Construire MonBureau** >
+- Vérifier que la construction marche : onglet **Actions** du dépôt > **Construire Nacre** >
   **Run workflow**. Au bout de quelques minutes, le zip apparaît en bas du résultat.
 
 ## 2. Faire la demande
 
 Sur https://signpath.org/apply. Réponses utiles :
 
-- Projet : MonBureau, https://github.com/loris-d744/mon-bureau
+- Projet : Nacre, https://github.com/loris-d744/nacre
 - Licence : MIT
 - Construction : GitHub Actions (`.github/workflows/construire.yml`), sur les serveurs de GitHub
-- Ce qui est signé : `MonBureau.exe` (programme autonome .NET 8, WPF)
+- Ce qui est signé : `Nacre.exe` (programme autonome .NET 8, WPF)
 - Ce que fait le programme : remplace la barre des tâches de Windows par un dock, des widgets et un menu de jeux.
 - Équipe : une seule personne (toi), qui écrit le code, relit et approuve les signatures.
 
@@ -47,7 +47,7 @@ Dépôt > Settings > Secrets and variables > Actions :
 - Onglet **Secrets** > New repository secret : `SIGNPATH_API_TOKEN` = le jeton d'API de SignPath.
 - Onglet **Variables** > New repository variable (valeurs lues dans SignPath) :
   - `SIGNPATH_ORGANIZATION_ID` : l'identifiant de l'organisation
-  - `SIGNPATH_PROJECT_SLUG` : le nom court du projet (par ex. `MonBureau`)
+  - `SIGNPATH_PROJECT_SLUG` : le nom court du projet (par ex. `Nacre`)
   - `SIGNPATH_SIGNING_POLICY_SLUG` : la règle de signature (souvent `release-signing`)
   - `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` : le nom de la configuration de l'étape 3
 

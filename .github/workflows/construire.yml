@@ -1,10 +1,10 @@
-# Construit le zip de MonBureau sur les serveurs de GitHub.
-# - À la main (onglet Actions > Construire MonBureau > Run workflow) : le zip est donné en téléchargement dans le résultat.
+# Construit le zip de Nacre sur les serveurs de GitHub.
+# - À la main (onglet Actions > Construire Nacre > Run workflow) : le zip est donné en téléchargement dans le résultat.
 # - À chaque version publiée (Releases) : le zip est reconstruit, signé si SignPath est configuré,
 #   puis remplace celui de la version (même nom), pour que tout le monde reçoive le fichier signé.
 # La signature ne s'active que lorsque les réglages SignPath existent dans le dépôt
 # (Settings > Secrets and variables > Actions) : voir docs/signature.md.
-name: Construire MonBureau
+name: Construire Nacre
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
         id: version
         shell: powershell
         run: |
-          $v = ([xml](Get-Content src\MonBureau\MonBureau.csproj -Raw)).Project.PropertyGroup.InformationalVersion | Where-Object { $_ } | Select-Object -First 1
+          $v = ([xml](Get-Content src\Nacre\Nacre.csproj -Raw)).Project.PropertyGroup.InformationalVersion | Where-Object { $_ } | Select-Object -First 1
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Mettre de côté le programme à signer
@@ -41,7 +41,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: programme-a-signer
-          path: artifacts/MonBureau-v${{ steps.version.outputs.version }}/fichiers/app/MonBureau.exe
+          path: artifacts/Nacre-v${{ steps.version.outputs.version }}/fichiers/app/Nacre.exe
           if-no-files-found: error
 
       - name: Signer avec SignPath
@@ -65,8 +65,8 @@ jobs:
       - name: Donner le zip en téléchargement
         uses: actions/upload-artifact@v4
         with:
-          name: MonBureau-v${{ steps.version.outputs.version }}
-          path: artifacts/MonBureau-v${{ steps.version.outputs.version }}.zip
+          name: Nacre-v${{ steps.version.outputs.version }}
+          path: artifacts/Nacre-v${{ steps.version.outputs.version }}.zip
           if-no-files-found: error
 
       - name: Remplacer le zip de la version publiée
@@ -74,4 +74,4 @@ jobs:
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "artifacts/MonBureau-v${{ steps.version.outputs.version }}.zip" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "artifacts/Nacre-v${{ steps.version.outputs.version }}.zip" --clobber

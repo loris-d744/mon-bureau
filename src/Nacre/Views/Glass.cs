@@ -1,0 +1,299 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+
+namespace Nacre.Views;
+
+/// <summary>
+/// Surface « verre liquide » : le fond d'écran situé derrière est flouté et éclairci,
+/// avec un liseré lumineux et un reflet en haut, comme le verre de macOS / iOS.
+/// Le flou est fait à partir de l'image de fond du bureau (<see cref="Backdrop"/>).
+/// </summary>
+[ContentProperty(nameof(Body))]
+public class Glass : Grid
+{
+    /// <summary>L'élément qui sert de fond (l'image du bureau).</summary>
+    public static FrameworkElement? Backdrop { get; set; }
+
+    public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.Register(
+        nameof(CornerRadius), typeof(double), typeof(Glass),
+        new FrameworkPropertyMetadata(28.0, (d, _) => ((Glass)d).UpdateShape()));
+
+    public double CornerRadius { get => (double)GetValue(CornerRadiusProperty); set => SetValue(CornerRadiusProperty, value); }
+
+    public static readonly DependencyProperty TintProperty = DependencyProperty.Register(
+        nameof(Tint), typeof(double), typeof(Glass), new FrameworkPropertyMetadata(1.0, (d, _) => ((Glass)d).UpdateTint()));
+
+    /// <summary>Intensité du voile blanc (1 = normal, plus haut = verre plus dépoli).</summary>
+    public double Tint { get => (double)GetValue(TintProperty); set => SetValue(TintProperty, value); }
+
+    private const double Bleed = 48; // le flou déborde pour ne pas assombrir les bords
+    private readonly Rectangle _back;
+    private readonly VisualBrush _brush;
+    private readonly Border _dark, _tint, _rim, _shine;
+    private UIElement? _body;
+
+    // ------------------------------------------------------------ réglages communs (onglet « Personnaliser »)
+
+    private static double _blur = 38, _frost = 1, _darkness, _colorTint, _rimStrength = 1, _roundness = 1;
+    private static Color _tintColor = Colors.White;
+    private static string _surface = "glass";
+
+    /// <summary>Fond uni ou ombré choisi à la place du verre liquide (onglet « Personnaliser »).</summary>
+    private static bool Solid => _surface != "glass";
+    private static readonly List<WeakReference<Glass>> All = new();
+
+    /// <summary>Change l'aspect de tous les verres, tout de suite.</summary>
+    public static void Configure(double blur, double frost, double darkness, Color tint, double colorTint, double rim, double roundness, string surface = "glass")
+    {
+        (_blur, _frost, _darkness, _tintColor, _colorTint, _rimStrength, _roundness) = (blur, frost, darkness, tint, colorTint, rim, roundness);
+        _surface = surface is "solid" or "shaded" ? surface : "glass";
+        All.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var w in All)
+            if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); g._lastView = default; g.UpdateBackdrop(); }
+    }
+
+    /// <summary>
+    /// Ombre d'un verre flottant : on ne garde que ce qui dépasse autour du verre. Pleine, elle se verrait
+    /// à travers (le verre flottant laisse voir ce qui est derrière lui).
+    /// </summary>
+    public static void HollowShadow(System.Windows.Controls.Border shadow)
+    {
+        void Cut()
+        {
+            double w = shadow.ActualWidth, h = shadow.ActualHeight, r = shadow.CornerRadius.TopLeft;
+            if (w <= 0 || h <= 0) return;
+            shadow.Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
+                new RectangleGeometry(new Rect(-120, -120, w + 240, h + 240)),
+                new RectangleGeometry(new Rect(0, 0, w, h), r, r));
+        }
+        shadow.SizeChanged += (_, _) => Cut();
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Border.CornerRadiusProperty, typeof(System.Windows.Controls.Border))
+            .AddValueChanged(shadow, (_, _) => Cut());
+        Cut();
+    }
+
+    /// <summary>Facteur d'arrondi choisi (1 = normal), pour les éléments qui accompagnent le verre (ombres…).</summary>
+    public static double Roundness => _roundness;
+
+    public Glass()
+    {
+        _brush = new VisualBrush { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+        _back = new Rectangle
+        {
+            Margin = new Thickness(-Bleed),
+            Fill = _brush,
+            Effect = new BlurEffect { Radius = 38, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance },
+            IsHitTestVisible = false,
+        };
+        _dark = new Border { IsHitTestVisible = false };
+        _tint = new Border { IsHitTestVisible = false };
+        _shine = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush(
+                new GradientStopCollection { new(Color.FromArgb(0x2E, 255, 255, 255), 0), new(Color.FromArgb(0x00, 255, 255, 255), 0.45) },
+                new Point(0, 0), new Point(0, 1)),
+        };
+        _rim = new Border
+        {
+            IsHitTestVisible = false,
+            BorderThickness = new Thickness(1.2),
+            BorderBrush = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new(Color.FromArgb(0xC0, 255, 255, 255), 0),
+                    new(Color.FromArgb(0x26, 255, 255, 255), 0.38),
+                    new(Color.FromArgb(0x14, 255, 255, 255), 0.62),
+                    new(Color.FromArgb(0x70, 255, 255, 255), 1),
+                },
+                new Point(0, 0), new Point(1, 1)),
+        };
+        Children.Add(_back);
+        Children.Add(_dark);
+        Children.Add(_tint);
+        Children.Add(_shine);
+        Children.Add(_rim);
+        All.Add(new WeakReference<Glass>(this));
+        UpdateTint();
+        UpdateShape();
+        SizeChanged += (_, _) => { UpdateShape(); UpdateBackdrop(); };
+        LayoutUpdated += (_, _) => UpdateBackdrop();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _real?.Hide(); else UpdateBackdrop(); };
+        Unloaded += (_, _) => { _real?.Dispose(); _real = null; _lastView = default; };
+    }
+
+    /// <summary>Le contenu posé sur le verre.</summary>
+    public UIElement? Body
+    {
+        get => _body;
+        set
+        {
+            if (_body != null) Children.Remove(_body);
+            _body = value;
+            if (value != null) Children.Insert(Children.IndexOf(_rim), value); // sous le liseré
+        }
+    }
+
+    private void UpdateTint()
+    {
+        if (Solid)
+        {
+            // Fond uni (ou légèrement ombré) : gris foncé, teinté de la couleur du thème selon le réglage
+            _back.Visibility = Visibility.Collapsed;
+            _real?.Hide();
+            Color Blend(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
+            var base0 = Blend(Color.FromRgb(0x26, 0x27, 0x30), _tintColor, _colorTint * 0.55);
+            base0 = Blend(base0, Colors.Black, _darkness);
+            _tint.Background = _surface == "shaded"
+                ? new LinearGradientBrush(new GradientStopCollection { new(Blend(base0, Colors.White, 0.10), 0), new(Blend(base0, Colors.Black, 0.28), 1) }, new Point(0, 0), new Point(0, 1))
+                : new SolidColorBrush(base0);
+            _dark.Background = null;
+            _rim.Opacity = _shine.Opacity = _rimStrength * (_surface == "shaded" ? 0.8 : 0.45);
+            return;
+        }
+        _back.Visibility = _real == null ? Visibility.Visible : Visibility.Collapsed;
+        // Voile : blanc (verre dépoli), plus ou moins teinté de la couleur du thème
+        double strength = Tint * _frost;
+        double top = Math.Max(0x2A * strength, 0x78 * _colorTint), bottom = Math.Max(0x12 * strength, 0x50 * _colorTint);
+        double hue = Math.Min(1, _colorTint * 1.6); // la couleur prend vite le dessus sur le blanc
+        byte Mix(byte channel) => (byte)Math.Round(255 + (channel - 255) * hue);
+        Color veil(double alpha) => Color.FromArgb((byte)Math.Clamp(alpha, 0, 255), Mix(_tintColor.R), Mix(_tintColor.G), Mix(_tintColor.B));
+        _tint.Background = new LinearGradientBrush(
+            new GradientStopCollection { new(veil(top), 0), new(veil(bottom), 1) },
+            new Point(0, 0), new Point(0, 1));
+        _dark.Background = _darkness > 0 ? new SolidColorBrush(Color.FromArgb((byte)(_darkness * 255), 0, 0, 0)) : null;
+        if (_back.Effect is BlurEffect blur) blur.Radius = _blur;
+        _rim.Opacity = _shine.Opacity = _rimStrength;
+    }
+
+    private void UpdateShape()
+    {
+        double radius = CornerRadius * _roundness;
+        var r = new System.Windows.CornerRadius(radius);
+        _dark.CornerRadius = _tint.CornerRadius = _rim.CornerRadius = _shine.CornerRadius = r;
+        Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), radius, radius);
+    }
+
+    private Rect _lastView;
+    private BlurBehind? _real;
+
+    /// <summary>
+    /// Verre posé dans une autre fenêtre que le bureau (dock, petits docks, volets) : il passe au-dessus
+    /// des applis, donc c'est Windows qui floute ce qu'il y a vraiment derrière lui.
+    /// </summary>
+    private bool Floating => Backdrop == null || !SameWindow();
+
+    /// <summary>Recale le flou de Windows sous chaque verre flottant (après un déplacement, une animation…).</summary>
+    public static void SyncFloating(bool restack = false)
+    {
+        foreach (var w in All)
+            if (w.TryGetTarget(out var g) && g._real != null) g.SyncReal(restack);
+    }
+
+    private static int _followUntil;
+
+    /// <summary>Suit les verres flottants image par image pendant une animation (le dock qui sort ou rentre).</summary>
+    public static void Follow(int milliseconds)
+    {
+        bool running = _followUntil > Environment.TickCount;
+        _followUntil = Math.Max(_followUntil, Environment.TickCount + milliseconds);
+        if (!running) CompositionTarget.Rendering += OnFollow;
+    }
+
+    private static void OnFollow(object? s, EventArgs e)
+    {
+        SyncFloating();
+        if (Environment.TickCount > _followUntil) { CompositionTarget.Rendering -= OnFollow; SyncFloating(); }
+    }
+
+    private bool _suspended;
+
+    /// <summary>Verre effacé pour un moment (le dock pendant que le panneau est déplié) : le flou de Windows dessous aussi.</summary>
+    public bool Suspended
+    {
+        get => _suspended;
+        set { _suspended = value; if (value) _real?.Hide(); else SyncReal(restack: true); }
+    }
+
+    private void SyncReal(bool restack = false)
+    {
+        if (_real == null) return;
+        if (Solid) { _real.Hide(); return; }
+        if (_suspended) { _real.Hide(); return; }
+        if (!IsVisible || ActualWidth <= 0 || PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource src) { _real.Hide(); return; }
+        Point p, q;
+        try { (p, q) = (PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight))); }
+        catch { _real.Hide(); return; }
+        double scale = Math.Abs(q.X - p.X) / ActualWidth;
+        int radius = (int)Math.Round(CornerRadius * _roundness * scale);
+        _real.Place(src.Handle, (int)Math.Round(Math.Min(p.X, q.X)), (int)Math.Round(Math.Min(p.Y, q.Y)),
+            (int)Math.Round(Math.Abs(q.X - p.X)), (int)Math.Round(Math.Abs(q.Y - p.Y)), radius, restack);
+    }
+
+    /// <summary>Recadre le fond flouté sur la portion d'écran située derrière le verre.</summary>
+    private void UpdateBackdrop()
+    {
+        if (ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null) return;
+        if (Solid) { _real?.Hide(); return; }
+        if (Floating)
+        {
+            if (_real == null)
+            {
+                _real = new BlurBehind();
+                _back.Visibility = Visibility.Collapsed; // plus besoin de l'image du bureau floutée
+                _back.Effect = null;
+                _brush.Visual = null;
+            }
+            SyncReal();
+            return;
+        }
+        if (Backdrop == null || PresentationSource.FromVisual(Backdrop) == null) return;
+        Point p, q;
+        try
+        {
+            // Les deux coins : le verre peut être agrandi ou réduit (petits docks à 75 %)
+            Point a = new(-Bleed, -Bleed), b = new(ActualWidth + Bleed, ActualHeight + Bleed);
+            if (SameWindow())
+            {
+                var t = TransformToVisual(Backdrop);
+                (p, q) = (t.Transform(a), t.Transform(b));
+            }
+            else
+            {
+                // Autre fenêtre (le dock) : on passe par la position à l'écran
+                (p, q) = (Backdrop.PointFromScreen(PointToScreen(a)), Backdrop.PointFromScreen(PointToScreen(b)));
+            }
+        }
+        catch { return; }
+        var view = new Rect(p, q);
+        if (view == _lastView) return;
+        _lastView = view;
+        if (_brush.Visual != Backdrop) _brush.Visual = Backdrop;
+        _brush.Viewbox = view;
+    }
+
+    private bool SameWindow() => Window.GetWindow(this) is Window w && Window.GetWindow(Backdrop!) == w;
+}
+
+/// <summary>Animation à ressort (rebond léger à l'arrivée), façon Apple.</summary>
+public sealed class SpringEase : EasingFunctionBase
+{
+    public static readonly DependencyProperty DampingProperty = DependencyProperty.Register(nameof(Damping), typeof(double), typeof(SpringEase), new PropertyMetadata(7.0));
+    public static readonly DependencyProperty FrequencyProperty = DependencyProperty.Register(nameof(Frequency), typeof(double), typeof(SpringEase), new PropertyMetadata(9.5));
+
+    public SpringEase() => EasingMode = EasingMode.EaseIn; // la courbe est utilisée telle quelle
+
+    /// <summary>Amortissement : plus haut = moins de rebond.</summary>
+    public double Damping { get => (double)GetValue(DampingProperty); set => SetValue(DampingProperty, value); }
+    /// <summary>Fréquence d'oscillation.</summary>
+    public double Frequency { get => (double)GetValue(FrequencyProperty); set => SetValue(FrequencyProperty, value); }
+
+    protected override double EaseInCore(double t) => 1 - Math.Exp(-Damping * t) * Math.Cos(Frequency * t);
+
+    protected override Freezable CreateInstanceCore() => new SpringEase();
+}
