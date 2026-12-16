@@ -9,8 +9,8 @@
     <AssemblyName>MonBureau</AssemblyName>
     <RootNamespace>MonBureau</RootNamespace>
     <Product>MonBureau</Product>
-    <Version>1.0.0</Version>
-    <InformationalVersion>1.00</InformationalVersion>
+    <Version>1.0.1</Version>
+    <InformationalVersion>1.01</InformationalVersion>
     <Company>MonBureau</Company>
     <Description>MonBureau - un bureau Windows épuré et moderne</Description>
     <ApplicationIcon>Assets\MonBureau.ico</ApplicationIcon>

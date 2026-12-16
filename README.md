@@ -20,7 +20,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **MonBureau-v1.00.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **MonBureau-v1.01.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer MonBureau**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -102,7 +102,7 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ## Où on en est
 
-**Version 1.00** : la première version publique. MonBureau sert au quotidien sur le PC de son auteur
+**Version 1.01** : la première version publique (1.00), plus l'adaptation automatique à tous les écrans. MonBureau sert au quotidien sur le PC de son auteur
 (Windows 11, écran ultra-large 3440×1440) : dock, petits docks, widgets, recherche, menu de jeux,
 réglages rapides et son sont complets.
 
