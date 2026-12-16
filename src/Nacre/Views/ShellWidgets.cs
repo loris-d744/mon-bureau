@@ -419,10 +419,12 @@ public sealed class TrayWidget : Widget
         _hold?.Stop();
         var start = DateTime.Now;
         bool seen = false;
+        Native.NativeMethods.GetCursorPos(out var anchor);
         _hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _hold.Tick += (_, _) =>
         {
             if (!popup.IsOpen) { _hold!.Stop(); return; }
+            BringMenuOnScreen(anchor.X, anchor.Y);
             bool open = AppMenuOpen();
             if (open) { seen = true; return; }
             // Laisser à l'appli le temps d'ouvrir son menu. Pas de menu classique (Steam dessine le sien) :
@@ -453,6 +455,29 @@ public sealed class TrayWidget : Widget
         const int near = 400;
         return r.Right - r.Left < 1200 && p.X > r.Left - near && p.X < r.Right + near && p.Y > r.Top - near && p.Y < r.Bottom + near;
     }
+
+    /// <summary>
+    /// Certaines applis (Xbox) calculent mal la place de leur menu sans la barre Windows et l'ouvrent hors
+    /// de l'écran : on le ramène juste au-dessus de l'icône, son coin bas-droit sous la souris.
+    /// </summary>
+    private static void BringMenuOnScreen(int x, int y)
+    {
+        var fg = Native.NativeMethods.GetForegroundWindow();
+        if (fg == IntPtr.Zero) return;
+        Native.NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == Environment.ProcessId || !GetWindowRect(fg, out var r)) return;
+        int sw = GetSystemMetrics(78 /* SM_CXVIRTUALSCREEN */), sh = GetSystemMetrics(79 /* SM_CYVIRTUALSCREEN */);
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        if (w <= 0 || h <= 0 || w > sw / 2 || h > sh) return;
+        if (r.Right <= sw && r.Bottom <= sh && r.Left >= 0 && r.Top >= 0) return; // déjà à l'écran
+        int nx = Math.Clamp(x - w, 0, sw - w), ny = Math.Clamp(y - h - 8, 0, sh - h);
+        SetWindowPos(fg, IntPtr.Zero, nx, ny, 0, 0, 0x0001 | 0x0004 | 0x0010 /* NOSIZE | NOZORDER | NOACTIVATE */);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
     private static bool MouseOver(FrameworkElement el)
     {
