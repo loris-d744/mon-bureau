@@ -42,10 +42,14 @@ public static class Notifications
 
     private static Settings S => App.Current.Settings;
 
+    /// <summary>Mode vitrine : notifications de démonstration montrées à la place des vraies.</summary>
+    internal static List<NotificationItem>? Demo { get; set; }
+
     public static IReadOnlyList<NotificationItem> Items
     {
         get
         {
+            if (Demo != null) return Demo;
             var own = S.Notifications.Select(n => new NotificationItem
             {
                 Key = "mb:" + n.Id, App = n.App, Title = n.Title, Body = n.Body, Time = n.Time, Glyph = n.Glyph,

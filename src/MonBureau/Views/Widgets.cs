@@ -23,32 +23,58 @@ public abstract class Widget
 {
     public static readonly WidgetKind[] Kinds =
     {
-        new("music", "Musique", "", "Le morceau en cours (Apple Music, Spotify…) et les commandes.", "m", new[] { "s", "m", "l" }, c => new MusicWidget(c)),
-        new("weather", "Météo", "", "Le temps qu'il fait et les prochains jours dans ta ville.", "m", new[] { "s", "m", "l" }, c => new WeatherWidget(c)),
-        new("calendar", "Calendrier", "", "La date du jour et le mois en cours.", "s", new[] { "s", "m", "l" }, c => new CalendarWidget(c)),
-        new("system", "Système", "", "Processeur, mémoire et disque, en direct.", "m", new[] { "s", "m" }, c => new SystemWidget(c)),
-        new("games", "Jeux récents", "", "Tes derniers jeux, à lancer d'un clic.", "m", new[] { "s", "m", "l" }, c => new GamesWidget(c)),
+        new("music", "Musique", "", "Le morceau en cours (Apple Music, Spotify…) et les commandes.", "m", new[] { "s", "m", "t", "l" }, c => new MusicWidget(c)),
+        new("weather", "Météo", "", "Le temps qu'il fait et les prochains jours dans ta ville.", "m", new[] { "s", "m", "t", "l" }, c => new WeatherWidget(c)),
+        new("calendar", "Calendrier", "", "La date du jour et le mois en cours.", "s", new[] { "s", "m", "t", "l" }, c => new CalendarWidget(c)),
+        new("system", "Système", "", "Processeur, mémoire et disque, en direct.", "m", new[] { "s", "m", "t", "l" }, c => new SystemWidget(c)),
+        new("games", "Jeux récents", "", "Tes derniers jeux, à lancer d'un clic.", "m", new[] { "s", "m", "t", "l" }, c => new GamesWidget(c)),
         new("sound", "Son", "\uE995", "Le volume et la sourdine, comme le volet du son de Windows.", "m", new[] { "s", "m" }, c => new SoundWidget(c)),
         new("network", "Réseau", "", "Ta connexion Wi-Fi ou câble et le débit en direct.", "m", new[] { "s", "m" }, c => new NetworkWidget(c)),
         new("tray", "Icônes cachées", "", "Les icônes de Steam, Discord, iCUE… avec leurs menus.", "m", new[] { "s", "m", "l" }, c => new TrayWidget(c)),
-        new("note", "Note", "", "Un pense-bête qui reste sur le bureau.", "s", new[] { "s", "m", "l" }, c => new NoteWidget(c)),
-        new("ai", "Consommation IA", "", "Tes tokens du jour et de la semaine : Claude Code, Codex, API Anthropic, OpenAI, OpenRouter.", "m", new[] { "s", "m", "l" }, c => new AiUsageWidget(c)),
-        new("timer", "Minuteur", "", "Minuteur et Pomodoro, avec une notification à la fin.", "m", new[] { "s", "m" }, c => new TimerWidget(c)),
-        new("worldclock", "Horloges du monde", "", "L'heure qu'il est à New York, Tokyo, Londres… (clic droit pour choisir).", "m", new[] { "s", "m", "l" }, c => new WorldClockWidget(c)),
+        new("note", "Note", "", "Un pense-bête qui reste sur le bureau.", "s", new[] { "s", "m", "t", "l" }, c => new NoteWidget(c)),
+        new("ai", "Consommation IA", "", "Tes tokens du jour et de la semaine : Claude Code, Codex, API Anthropic, OpenAI, OpenRouter.", "m", new[] { "s", "m", "t", "l" }, c => new AiUsageWidget(c)),
+        new("timer", "Minuteur", "", "Minuteur et Pomodoro, avec une notification à la fin.", "m", new[] { "s", "m", "t" }, c => new TimerWidget(c)),
+        new("worldclock", "Horloges du monde", "", "L'heure qu'il est à New York, Tokyo, Londres… (clic droit pour choisir).", "m", new[] { "s", "m", "t", "l" }, c => new WorldClockWidget(c)),
         new("countdown", "Compte à rebours", "", "Les jours qui restent avant un événement.", "s", new[] { "s", "m" }, c => new CountdownWidget(c)),
-        new("clipboard", "Presse-papiers", "", "Tes derniers textes copiés, à recopier d'un clic (gardés en mémoire seulement).", "m", new[] { "s", "m", "l" }, c => new ClipboardWidget(c)),
+        new("clipboard", "Presse-papiers", "", "Tes derniers textes copiés, à recopier d'un clic (gardés en mémoire seulement).", "m", new[] { "s", "m", "t", "l" }, c => new ClipboardWidget(c)),
     };
 
     public static WidgetKind? KindOf(string type) => Kinds.FirstOrDefault(k => k.Type == type);
 
-    /// <summary>Taille en pixels (indépendants de l'échelle) d'un widget.</summary>
+    /// <summary>Taille de référence (pixels indépendants de l'échelle) de chaque mise en page.</summary>
     public static Size SizeOf(string size) => size switch
     {
         "s" => new Size(184, 184),
         "l" => new Size(388, 388),
+        "t" => new Size(184, 388),
         _ => new Size(388, 184),
     };
 
+    /// <summary>
+    /// La mise en page qui va le mieux à une taille libre : la plus proche en proportions et en surface,
+    /// sans jamais devoir rétrécir le texte (le contenu est ensuite agrandi ou réduit pour remplir le widget).
+    /// </summary>
+    public static string LayoutFor(WidgetKind kind, double w, double h)
+    {
+        string best = kind.DefaultSize;
+        double bestScore = double.MaxValue;
+        foreach (var c in kind.Sizes)
+        {
+            var r = SizeOf(c);
+            double k = Math.Min(w / r.Width, h / r.Height);
+            double score = Math.Abs(Math.Log(w / h / (r.Width / r.Height)))
+                         + 0.55 * Math.Abs(Math.Log(Math.Sqrt(w * h / (r.Width * r.Height))))
+                         + (k < 0.85 ? (0.85 - k) * 3 : 0);
+            if (score < bestScore) { bestScore = score; best = c; }
+        }
+        return best;
+    }
+
+    /// <summary>Place réelle pour le contenu (sans les marges), en unités de mise en page.</summary>
+    public Size Room { get; internal set; } = new(148, 148);
+
+    /// <summary>Combien d'éléments de taille « item » tiennent dans « space ».</summary>
+    protected static int Fit(double space, double item, int min, int max) => Math.Clamp((int)Math.Floor(space / Math.Max(1, item)), min, max);
     public WidgetConfig Config { get; }
     protected Widget(WidgetConfig config) => Config = config;
 
@@ -135,7 +161,13 @@ public sealed class MusicWidget : Widget
         if (string.IsNullOrEmpty(_title))
             return (FrameworkElement)Placeholder("", Size == "s" ? "Rien en lecture" : "Rien en lecture.\nLance ta musique (Apple Music, Spotify…).");
 
-        double artSize = Size switch { "s" => 148, "l" => 220, _ => 148 };
+        // La pochette prend toute la place que lui laisse la mise en page
+        double artSize = Size switch
+        {
+            "s" => Math.Min(Room.Width, Room.Height),
+            "m" => Math.Min(Room.Height, Room.Width * 0.5),
+            _ => Math.Clamp(Math.Min(Room.Width, Room.Height - 118), 80, 900),
+        };
         var art = new Border
         {
             Width = artSize, Height = artSize, CornerRadius = new CornerRadius(16),
@@ -162,13 +194,13 @@ public sealed class MusicWidget : Widget
         }
 
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(Text(_title!, Size == "l" ? 20 : 18, FontWeights.SemiBold));
+        info.Children.Add(Text(_title!, Size == "t" ? 17 : Size == "l" ? 20 : 18, FontWeights.SemiBold));
         info.Children.Add(Text(_artist ?? "", 15, brush: Dim));
         info.Children.Add(new Border { Height = 14 });
-        controls.HorizontalAlignment = Size == "l" ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        controls.HorizontalAlignment = Size is "l" or "t" ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         info.Children.Add(controls);
 
-        if (Size == "l")
+        if (Size is "l" or "t")
         {
             art.HorizontalAlignment = HorizontalAlignment.Center;
             ((TextBlock)info.Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
@@ -294,7 +326,9 @@ public sealed class WeatherWidget : Widget
         if (_days.Count > 0) current.Children.Add(Text($"↑ {Math.Round(_days[0].max)}°   ↓ {Math.Round(_days[0].min)}°", 13, brush: Dim));
         if (Size == "s") return current;
 
-        int count = Size == "l" ? 6 : 3;
+        // Autant de jours que la place le permet
+        int count = Size == "m" ? Fit(Room.Width - 160, 62, 1, 6) : Fit(Room.Height - 150, 27, 1, 6);
+        bool narrow = Room.Width < 260;
         var days = _days.Skip(1).Take(count).ToList();
         var fr = new CultureInfo("fr-FR");
         if (Size == "m")
@@ -326,13 +360,13 @@ public sealed class WeatherWidget : Widget
         {
             var r = new Grid { Margin = new Thickness(0, 3, 0, 3) };
             r.ColumnDefinitions.Add(new ColumnDefinition());
-            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
-            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-            r.Children.Add(Text(Cap(d.date.ToString("dddd", fr)), 15));
+            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(narrow ? 30 : 50) });
+            r.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(narrow ? 62 : 90) });
+            r.Children.Add(Text(Cap(d.date.ToString(narrow ? "ddd" : "dddd", fr).TrimEnd('.')), narrow ? 14 : 15));
             var sy = Symbol(Describe(d.code).symbol, 18);
             Grid.SetColumn(sy, 1);
             r.Children.Add(sy);
-            var t = Text($"{Math.Round(d.max)}°  /  {Math.Round(d.min)}°", 15, brush: Dim);
+            var t = Text(narrow ? $"{Math.Round(d.max)}° {Math.Round(d.min)}°" : $"{Math.Round(d.max)}°  /  {Math.Round(d.min)}°", narrow ? 14 : 15, brush: Dim);
             t.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(t, 2);
             r.Children.Add(t);
@@ -405,7 +439,16 @@ public sealed class CalendarWidget : Widget
         big.Children.Add(Text(Cap(today.ToString("MMMM yyyy", Fr)), 14, brush: Dim));
         if (Size == "s") return big;
 
-        var month = Month(today, Size == "l" ? 15 : 12, Size == "l" ? 40 : 28);
+        // Les cases du mois grandissent avec le widget
+        if (Size == "t")
+        {
+            double tc = Math.Clamp(Math.Min(Room.Width / 7, (Room.Height - 150) / 6.1), 16, 90);
+            return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { big, new Border { Height = 10 }, Month(today, tc * 0.42, tc) } };
+        }
+        double cell = Size == "l"
+            ? Math.Clamp(40 * Math.Min(Room.Width / 352, Room.Height / 352), 24, 110)
+            : Math.Clamp(28 * Math.Min((Room.Width - 130) / 222, Room.Height / 148), 18, 80);
+        var month = Month(today, cell * (Size == "l" ? 0.375 : 0.43), cell);
         if (Size == "l")
         {
             var title = Text(Cap(today.ToString("MMMM yyyy", Fr)), 20, FontWeights.SemiBold);
@@ -540,11 +583,20 @@ public sealed class SystemWidget : Widget
                 },
             };
         }
-        return new StackPanel
+        double bar = Room.Height >= 240 ? 10 : 8;
+        var panel = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { Bar("Processeur", _cpu, "", 8), Bar("Mémoire", _ram, _ramText, 8), Bar("Disque C:", _disk, _diskText, 8) },
+            Children = { Bar("Processeur", _cpu, "", bar), Bar("Mémoire", _ram, Room.Width >= 260 ? _ramText : "", bar), Bar("Disque C:", _disk, Room.Width >= 260 ? _diskText : "", bar) },
         };
+        if (Room.Height >= 240)
+        {
+            var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
+            panel.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), Margin = new Thickness(0, 4, 0, 10) });
+            panel.Children.Add(Text($"Allumé depuis {(up.Days > 0 ? $"{up.Days} j " : "")}{up.Hours} h {up.Minutes:00}", 13, brush: Dim));
+            panel.Children.Add(Text($"Processeur à {Environment.ProcessorCount} cœurs logiques", 13, brush: Dim));
+        }
+        return panel;
     }
 
     public override void Dispose() => _timer.Stop();
@@ -570,11 +622,12 @@ public sealed class GamesWidget : Widget
 
     public override FrameworkElement Build()
     {
-        int count = Size switch { "s" => 1, "l" => 6, _ => 3 };
+        int cols = Size == "s" ? 1 : Fit(Room.Width, 112, 1, 8), rows = Size == "s" ? 1 : Fit(Room.Height - 24, 150, 1, 5);
+        int count = cols * rows;
         var games = Library.SortGames(App.Current.Library.Games.Where(g => g.Installed), "recent").Take(count).ToList();
         if (games.Count == 0) return (FrameworkElement)Placeholder("", "Aucun jeu installé trouvé.");
 
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Size == "s" ? 1 : 3, Rows = Size == "l" ? 2 : 1 };
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = cols, Rows = rows };
         foreach (var g in games)
         {
             var cover = new Border { CornerRadius = new CornerRadius(12), Margin = new Thickness(5), Cursor = Cursors.Hand, ToolTip = g.Name };

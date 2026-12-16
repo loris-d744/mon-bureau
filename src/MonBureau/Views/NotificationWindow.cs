@@ -108,12 +108,11 @@ public sealed class NotificationWindow : Window
     {
         if (_open || (DateTime.Now - _closedAt).TotalMilliseconds < 300) return;
         _open = true;
-        // Collé au coin en haut à droite de l'écran (zone 16:9 sur un écran ultra-large)
+        // Collé au coin en haut à droite de l'écran, même sur un écran ultra-large
         var area = SystemParameters.WorkArea;
-        double side = Math.Max(0, SafeArea.Side() - 140);
         Width = PanelWidth + 2 * Pad;
         Height = Math.Min(area.Height, 720 + 2 * Pad);
-        Left = SystemParameters.PrimaryScreenWidth - side - Width + Pad - 18;
+        Left = SystemParameters.PrimaryScreenWidth - Width + Pad - 12;
         Top = 0;
         _frame.MaxHeight = Height - 2 * Pad + Pad - 4;
         _frame.Margin = new Thickness(Pad, 14, Pad, Pad);

@@ -73,7 +73,9 @@ public sealed class AiUsageWidget : Widget
         }
         if (_report.CostToday is double ct) big.Children.Add(Text($"{ct:0.00} $ aujourd'hui", 13, brush: Dim));
 
-        var chart = Bars(7, Size == "l" ? 120 : 92);
+        // Plus le widget est large, plus on remonte dans le temps
+        int span = Size == "m" ? Fit(Room.Width - 158, 27, 5, 30) : Fit(Room.Width - 8, 29, 5, 30);
+        var chart = Bars(span, Size == "m" ? Math.Clamp(Room.Height * 0.62, 70, 400) : Math.Clamp(Room.Height * 0.34, 80, 400));
         if (Size == "m")
         {
             var row = new Grid();
@@ -90,7 +92,7 @@ public sealed class AiUsageWidget : Widget
         details.Children.Add(Line("Entrée / sortie aujourd'hui", $"{AiUsage.Short(today.Input)} / {AiUsage.Short(today.Output)}"));
         details.Children.Add(Line("Cache aujourd'hui (lu / écrit)", $"{AiUsage.Short(today.CacheRead)} / {AiUsage.Short(today.CacheWrite)}"));
         details.Children.Add(Line("30 derniers jours", AiUsage.Short(month.Total) + (_report.CostMonth is double cm ? $" · {cm:0.00} $ ce mois" : "")));
-        foreach (var (model, n) in _report.Models.OrderByDescending(kv => kv.Value).Take(2))
+        foreach (var (model, n) in _report.Models.OrderByDescending(kv => kv.Value).Take(Fit(Room.Height - 300, 22, 0, 8)))
             details.Children.Add(Line(model, AiUsage.Short(n)));
         return new StackPanel { Children = { big, new Border { Height = 10 }, chart, details } };
     }
@@ -224,9 +226,15 @@ public sealed class TimerWidget : Widget
 
     public override FrameworkElement Build()
     {
-        double size = Size == "s" ? 120 : 140;
+        // Le cadran prend la place disponible
+        double size = Size switch
+        {
+            "s" => Math.Clamp(Math.Min(Room.Width, Room.Height) * 0.82, 90, 700),
+            "t" => Math.Clamp(Math.Min(Room.Width, Room.Height - 150), 90, 700),
+            _ => Math.Clamp(Math.Min(Room.Height * 0.95, Room.Width * 0.45), 90, 700),
+        };
         var ring = Ring(size, _total.TotalSeconds > 0 ? _left.TotalSeconds / _total.TotalSeconds : 0);
-        var time = Text(_left.TotalHours >= 1 ? _left.ToString(@"h\:mm\:ss") : _left.ToString(@"mm\:ss"), Size == "s" ? 26 : 30, FontWeights.Light);
+        var time = Text(_left.TotalHours >= 1 ? _left.ToString(@"h\:mm\:ss") : _left.ToString(@"mm\:ss"), Math.Round(size * 0.21), FontWeights.Light);
         time.HorizontalAlignment = HorizontalAlignment.Center;
         time.VerticalAlignment = VerticalAlignment.Center;
         var face = new Grid { Width = size, Height = size, Children = { ring, time } };
@@ -257,6 +265,14 @@ public sealed class TimerWidget : Widget
         side.Children.Add(Text(_running ? "En cours" : "Minuteur", 15, FontWeights.SemiBold));
         side.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Children = { main, new Border { Width = 8 }, RoundButton("", 40, Reset, "Remettre à zéro") } });
         side.Children.Add(presets);
+        if (Size == "t")
+        {
+            // En hauteur : le cadran en haut, les commandes dessous
+            face.HorizontalAlignment = HorizontalAlignment.Center;
+            side.Margin = new Thickness(0, 12, 0, 0);
+            side.HorizontalAlignment = HorizontalAlignment.Center;
+            return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { face, side } };
+        }
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -333,7 +349,7 @@ public sealed class WorldClockWidget : Widget
 
     public override FrameworkElement Build()
     {
-        int max = Size switch { "s" => 2, "l" => 6, _ => 3 };
+        int max = Size switch { "s" => Fit(Room.Height, 70, 1, 12), "m" => Fit(Room.Width, 110, 1, 12), _ => Fit(Room.Height, 58, 1, 20) };
         var list = Chosen.Take(max).ToList();
         if (list.Count == 0) return (FrameworkElement)Placeholder("", "Clic droit > Villes");
         var now = DateTime.UtcNow;
@@ -495,7 +511,7 @@ public sealed class ClipboardWidget : Widget
 
     public override FrameworkElement Build()
     {
-        int max = Size switch { "s" => 3, "l" => 9, _ => 3 };
+        int max = Fit(Room.Height - 22, 36, 1, 30); // autant de lignes que la hauteur le permet
         var p = new StackPanel();
         p.Children.Add(Text("Presse-papiers", 14, FontWeights.SemiBold, Dim));
         if (History.Count == 0)

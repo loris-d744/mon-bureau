@@ -25,9 +25,8 @@ public sealed class IslandWindow : Window
 {
     private const double PillW = 190, PillH = 34, Top0 = 8;
     private readonly Border _shell;
-    private readonly Grid _skin;
-    private readonly Border _blackSkin;
-    private readonly Glass _glassSkin;
+    private readonly Glass _glass;
+    private readonly Border _shadow;
     private readonly ContentControl _content = new();
     private readonly TranslateTransform _drop = new();
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(90) };
@@ -41,6 +40,9 @@ public sealed class IslandWindow : Window
     private static readonly FontFamily IconFont = (FontFamily)Application.Current.Resources["IconFont"];
 
     public bool IsOpen => _open;
+
+    /// <summary>Mode vitrine : l'île reste ouverte même sans la souris.</summary>
+    internal bool TestHold { get; set; }
 
     public IslandWindow()
     {
@@ -58,20 +60,20 @@ public sealed class IslandWindow : Window
         Width = 900;
         Height = 300;
 
-        _blackSkin = new Border
+        // Même verre liquide que le dock et les volets, avec la même ombre (seulement autour du verre)
+        _glass = new Glass { CornerRadius = 26, Body = _content };
+        _shadow = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(0xF5, 0, 0, 0)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x1E, 255, 255, 255)), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)),
+            Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 6, Direction = 270, Opacity = 0.4 },
         };
-        _glassSkin = new Glass { CornerRadius = 26 };
-        _skin = new Grid { Children = { _blackSkin, _glassSkin } };
+        Glass.HollowShadow(_shadow);
         _content.Opacity = 0;
         _shell = new Border
         {
             Width = PillW, Height = PillH, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, Top0, 0, 0), ClipToBounds = true, RenderTransform = _drop,
-            Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 6, Direction = 270, Opacity = 0.45 },
-            Child = new Grid { Children = { _skin, _content } },
+            Margin = new Thickness(0, Top0, 0, 0), RenderTransform = _drop,
+            Child = new Grid { Children = { _shadow, _glass } },
         };
         _shell.SizeChanged += (_, _) => Reshape();
         Content = _shell;
@@ -79,7 +81,7 @@ public sealed class IslandWindow : Window
         _watch.Tick += (_, _) => WatchMouse();
         _tick.Tick += (_, _) => UpdateLive();
         NowPlaying.Changed += OnMusic;
-        Theme.Changed += () => { if (_open) Rebuild(animate: true); ApplySkin(); };
+        Theme.Changed += () => { if (_open) Rebuild(animate: true); };
 
         DragEnter += OnDragOver;
         DragOver += OnDragOver;
@@ -91,16 +93,6 @@ public sealed class IslandWindow : Window
             var ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
             SetWindowLongPtr(h, GWL_EXSTYLE, new IntPtr((ex | WS_EX_TOOLWINDOW | 0x08000000 /* WS_EX_NOACTIVATE */) & ~WS_EX_APPWINDOW));
         };
-        ApplySkin();
-    }
-
-    // ------------------------------------------------------------ apparence
-
-    private void ApplySkin()
-    {
-        bool glass = T.IslandStyle == "glass";
-        _blackSkin.Visibility = glass ? Visibility.Collapsed : Visibility.Visible;
-        _glassSkin.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Coins toujours en demi-cercle sur la pilule, plus doux une fois dépliée.</summary>
@@ -108,9 +100,8 @@ public sealed class IslandWindow : Window
     {
         double h = _shell.ActualHeight;
         double r = h <= PillH + 4 ? h / 2 : Math.Min(h / 2, 30 * Glass.Roundness);
-        _blackSkin.CornerRadius = new CornerRadius(r);
-        _glassSkin.CornerRadius = r / Math.Max(0.4, Glass.Roundness);
-        _shell.Clip = new RectangleGeometry(new Rect(0, 0, _shell.ActualWidth, h), r, r);
+        _shadow.CornerRadius = new CornerRadius(r);
+        _glass.CornerRadius = r / Math.Max(0.4, Glass.Roundness);
     }
 
     // ------------------------------------------------------------ ouverture / fermeture
@@ -124,7 +115,6 @@ public sealed class IslandWindow : Window
         double sw = SystemParameters.PrimaryScreenWidth;
         Left = (sw - Width) / 2;
         Top = 0;
-        ApplySkin();
         _shell.Width = PillW;
         _shell.Height = PillH;
         Show();
@@ -183,7 +173,7 @@ public sealed class IslandWindow : Window
         catch { return; }
         r.Inflate(30 * dpi.DpiScaleX, 30 * dpi.DpiScaleY);
         bool over = r.Contains(c.X, c.Y) || c.Y <= 2 && Math.Abs(c.X - (r.Left + r.Right) / 2) < r.Width / 2;
-        bool busy = _dragOver || _picker?.IsOpen == true || _shell.ContextMenu?.IsOpen == true || _menuOpen || IsKeyboardFocusWithin;
+        bool busy = TestHold || _dragOver || _picker?.IsOpen == true || _shell.ContextMenu?.IsOpen == true || _menuOpen || IsKeyboardFocusWithin;
         if (over || busy) { _leftAt = DateTime.MaxValue; return; }
         if (_leftAt == DateTime.MaxValue) _leftAt = DateTime.Now;
         else if ((DateTime.Now - _leftAt).TotalMilliseconds > 380) Close_();
@@ -215,7 +205,7 @@ public sealed class IslandWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 10, 0), Opacity = 0.55,
             Content = new TextBlock { Text = "", FontFamily = IconFont, FontSize = 12 },
         };
-        settings.Click += (_, _) => { Close_(); SettingsWindow.Open(customTab: true); };
+        settings.Click += (_, _) => { Close_(); SettingsWindow.Open(page: "Dynamic Island"); };
         var grid = new Grid { Children = { row, settings } };
         _content.Content = grid;
 

@@ -280,6 +280,8 @@ public partial class DesktopWindow
     {
         var cfg = new WidgetConfig { Type = kind.Type, Size = kind.DefaultSize };
         var size = Widget.SizeOf(cfg.Size);
+        cfg.W = size.Width;
+        cfg.H = size.Height;
         if (FindFreeSpot(size, PreferredSpot(size), null) is not Point p)
         {
             MessageBox.Show(this, "Il n'y a plus de place libre pour ce widget.\nRetire ou réduis un widget, puis réessaie.", "MonBureau");
@@ -310,66 +312,56 @@ public partial class DesktopWindow
         S.Save();
     }
 
+    /// <summary>Taille choisie dans le menu (petite, moyenne, grande, haute) : le widget y passe en douceur.</summary>
     private void Resize(WidgetHost h, string size)
     {
-        if (h.Config.Size == size) return;
-        var old = h.Config.Size;
-        h.Config.Size = size;
-        var r = RectOf(h, h.Config.X, h.Config.Y);
+        var target = Widget.SizeOf(size);
+        double x = h.Config.X, y = h.Config.Y;
+        var r = new Rect(new Point(x, y), target);
         if (!IsFree(r, h))
         {
-            if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) { h.Config.X = p.X; h.Config.Y = p.Y; }
+            if (FindFreeSpot(target, Center(r), h) is Point p) { x = p.X; y = p.Y; }
             else
             {
-                h.Config.Size = old;
                 MessageBox.Show(this, "Pas assez de place pour agrandir ce widget ici.", "MonBureau");
                 return;
             }
         }
-        h.ApplySize();
-        h.Rebuild();
-        Place(h, h.Config.X, h.Config.Y, animate: true);
+        h.Config.X = x;
+        h.Config.Y = y;
+        Place(h, x, y, animate: true);
+        h.AnimateTo(target, () => S.Save());
     }
 
-    // ------------------------------------------------------------ agrandir / réduire
+    // ------------------------------------------------------------ largeur et hauteur libres
 
-    private double _scaleBefore = -1;
+    private Size? _sizeBefore;
 
-    /// <summary>On tire le coin d'un widget : il change de taille en direct, en rouge s'il chevauche quelque chose.</summary>
-    private void OnWidgetResizing(WidgetHost h, double scale)
+    /// <summary>On tire un bord du widget : il change de taille en direct, en rouge s'il chevauche quelque chose.</summary>
+    private void OnWidgetResizing(WidgetHost h, Size size)
     {
-        if (_scaleBefore < 0) _scaleBefore = h.Config.Scale;
-        h.Config.Scale = scale;
+        _sizeBefore ??= h.PixelSize;
+        h.Config.W = size.Width;
+        h.Config.H = size.Height;
         h.ApplySize();
         h.SetInvalid(!IsFree(RectOf(h, h.Config.X, h.Config.Y), h));
     }
 
-    /// <summary>Coin relâché : la taille reste si elle tient, sinon le widget reprend la précédente.</summary>
+    /// <summary>
+    /// Bord relâché : la taille s'aligne sur la grille si elle tient, sinon le widget revient
+    /// à sa taille d'avant, en douceur dans les deux cas.
+    /// </summary>
     private void OnWidgetResized(WidgetHost h)
     {
-        if (_scaleBefore >= 0 && !IsFree(RectOf(h, h.Config.X, h.Config.Y), h)) { h.Config.Scale = _scaleBefore; h.ApplySize(); }
-        h.SetInvalid(false);
-        _scaleBefore = -1;
-        S.Save();
-    }
-
-    private void SetScale(WidgetHost h, double scale)
-    {
-        double old = h.Config.Scale;
-        h.Config.Scale = scale;
-        var r = RectOf(h, h.Config.X, h.Config.Y);
-        if (!IsFree(r, h))
-        {
-            if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) { h.Config.X = p.X; h.Config.Y = p.Y; }
-            else
-            {
-                h.Config.Scale = old;
-                MessageBox.Show(this, "Pas assez de place pour agrandir ce widget ici.", "MonBureau");
-                return;
-            }
-        }
-        h.ApplySize();
-        Place(h, h.Config.X, h.Config.Y, animate: true);
+        var before = _sizeBefore ?? h.PixelSize;
+        _sizeBefore = null;
+        var snapped = new Size(Math.Max(WidgetHost.MinW, Math.Round(h.Config.W / Snap) * Snap), Math.Max(WidgetHost.MinH, Math.Round(h.Config.H / Snap) * Snap));
+        Size target;
+        if (IsFree(new Rect(new Point(h.Config.X, h.Config.Y), snapped), h)) target = snapped;
+        else if (IsFree(RectOf(h, h.Config.X, h.Config.Y), h)) target = h.PixelSize;
+        else target = before;
+        h.AnimateTo(target, () => { h.SetInvalid(false); S.Save(); });
+        if (target == before) h.SetInvalid(false);
     }
 
     private void Widget_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -379,22 +371,16 @@ public partial class DesktopWindow
         menu.Items.Clear();
         var kind = Widget.KindOf(h.Config.Type)!;
         var sizeMenu = new MenuItem { Header = "Taille" };
-        foreach (var (code, label) in new[] { ("s", "Petite"), ("m", "Moyenne"), ("l", "Grande") })
+        foreach (var (code, label) in new[] { ("s", "Petite"), ("m", "Moyenne (en largeur)"), ("t", "Haute (en hauteur)"), ("l", "Grande") })
         {
             if (!kind.Sizes.Contains(code)) continue;
-            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = h.Config.Size == code };
+            var preset = Widget.SizeOf(code);
+            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = Math.Abs(h.Config.W - preset.Width) < 1 && Math.Abs(h.Config.H - preset.Height) < 1 };
             item.Click += (_, _) => Resize(h, code);
             sizeMenu.Items.Add(item);
         }
+        sizeMenu.Items.Add(new MenuItem { Header = "Ou tire les bords du widget (Disposer les widgets)", IsEnabled = false });
         menu.Items.Add(sizeMenu);
-        var zoomMenu = new MenuItem { Header = "Agrandissement" };
-        foreach (var pct in new[] { 75, 100, 125, 150, 175, 200 })
-        {
-            var item = new MenuItem { Header = pct + " %", IsCheckable = true, IsChecked = Math.Abs(h.Scale * 100 - pct) < 2.5 };
-            item.Click += (_, _) => SetScale(h, pct / 100.0);
-            zoomMenu.Items.Add(item);
-        }
-        menu.Items.Add(zoomMenu);
         foreach (var extra in h.Widget.MenuItems()) menu.Items.Add(extra);
         menu.Items.Add(new Separator());
         var arrange = new MenuItem { Header = _editing ? "Terminer la disposition" : "Disposer les widgets" };
@@ -614,13 +600,31 @@ public partial class DesktopWindow
 
     internal void TestStopEditing() => StopEditing();
 
+    /// <summary>Ajoute un widget d'une taille libre, au plus près de l'endroit voulu (mode vitrine).</summary>
+    internal void TestAddWidget(string type, double w, double h, Point near, Dictionary<string, string>? data = null)
+    {
+        if (Widget.KindOf(type) is not WidgetKind kind) return;
+        var size = new Size(w, h);
+        var cfg = new WidgetConfig { Type = type, W = w, H = h, Size = Widget.LayoutFor(kind, w, h) };
+        if (data != null) foreach (var (k, v) in data) cfg.Data[k] = v;
+        var spot = new Point(near.X * Bounds.Width, near.Y * Bounds.Height); // centre voulu, en fraction de l'écran
+        if (FindFreeSpot(size, spot, null) is not Point p) return;
+        cfg.X = p.X;
+        cfg.Y = p.Y;
+        S.Widgets.Add(cfg);
+        AddHost(kind.Create(cfg));
+    }
+
+    internal void TestStartEditing() => StartEditing();
+
     internal string TestScale(double scale)
     {
         var h = _hosts.FirstOrDefault();
         if (h == null) return "aucun widget";
-        double old = h.Scale;
-        SetScale(h, scale);
-        return $"{h.Config.Type} {old:0.##} → {h.Scale:0.##}, {h.PixelSize.Width:0}×{h.PixelSize.Height:0}";
+        var old = h.PixelSize;
+        OnWidgetResizing(h, new Size(old.Width * scale, old.Height * scale));
+        OnWidgetResized(h);
+        return $"{h.Config.Type} {old.Width:0}×{old.Height:0} → {h.Config.W:0}×{h.Config.H:0} ({h.Config.Size})";
     }
 
     internal void TestRemoveWidgets(IEnumerable<string> ids)

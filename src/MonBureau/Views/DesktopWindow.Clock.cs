@@ -27,7 +27,7 @@ public partial class DesktopWindow
             if (_expanded || _editing) return;
             var menu = new ContextMenu();
             var item = new MenuItem { Header = "Personnaliser l'horloge…" };
-            item.Click += (_, _) => SettingsWindow.Open(customTab: true);
+            item.Click += (_, _) => SettingsWindow.Open(page: "Horloge");
             menu.Items.Add(item);
             menu.IsOpen = true;
             e.Handled = true;

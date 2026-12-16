@@ -20,7 +20,7 @@ public sealed class WidgetConfig
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..10];
     /// <summary>music, weather, calendar, system, games, note.</summary>
     public string Type { get; set; } = "";
-    /// <summary>s, m ou l.</summary>
+    /// <summary>Mise en page du contenu (s, m, l ou t = haut et étroit), déduite de la taille du widget.</summary>
     public string Size { get; set; } = "m";
     public double X { get; set; }
     public double Y { get; set; }
@@ -30,6 +30,9 @@ public sealed class WidgetConfig
     public Dictionary<string, double[]> Places { get; set; } = new();
     /// <summary>Agrandissement choisi en tirant le coin du widget (1 = taille normale).</summary>
     public double Scale { get; set; } = 1;
+    /// <summary>Largeur et hauteur choisies en tirant les bords du widget (0 = pas encore choisies).</summary>
+    public double W { get; set; }
+    public double H { get; set; }
     /// <summary>Réglages propres au widget (ville de la météo, texte de la note…).</summary>
     public Dictionary<string, string> Data { get; set; } = new();
 }
@@ -200,7 +203,6 @@ public sealed class ThemeSettings
     // --- Dynamic Island ---
     public bool IslandEnabled { get; set; } = true;
     /// <summary>« black » (noir, comme sur l'iPhone) ou « glass » (verre liquide).</summary>
-    public string IslandStyle { get; set; } = "black";
     public bool IslandMusic { get; set; } = true;
     public bool IslandShelf { get; set; } = true;
     public bool IslandApps { get; set; } = true;

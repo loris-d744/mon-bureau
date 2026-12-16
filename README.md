@@ -5,7 +5,7 @@
 <h1 align="center">MonBureau</h1>
 
 <p align="center">
-  Un bureau Windows épuré et moderne : un dock en verre liquide, des widgets et un vrai menu de jeux.<br>
+  Un bureau Windows épuré et moderne : un dock en verre liquide, une Dynamic Island, des widgets et un vrai menu de jeux.<br>
   Toutes les fonctions de Windows restent là, et on revient au bureau normal en un clic.
 </p>
 
@@ -20,7 +20,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **MonBureau-v1.01.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **MonBureau-v1.02.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer MonBureau**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -35,6 +35,52 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 
 ---
 
+## Nouveau dans la v1.02
+
+### Dynamic Island
+
+<img src="docs/captures/ile.jpg" alt="La Dynamic Island" width="720">
+
+Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liquide.
+- **Musique en cours** : titre, pochette, avancement, lecture / pause, précédent, suivant.
+- **Étagère à fichiers** : glisse-y des fichiers pour les garder sous la main, puis reprends-les
+  pour les déposer ailleurs.
+- **Raccourcis d'applis**, si tu veux : tu choisis lesquelles.
+- Tout se règle dans **Paramètres > Dynamic Island** : ce qu'elle montre et la largeur de la zone qui la fait sortir.
+
+### Notifications
+
+<img src="docs/captures/notifications.jpg" alt="Le volet des notifications" width="300" align="right">
+
+- Un volet en verre liquide, collé au bord droit, qui sort du coin en haut à droite
+  (souris dans le coin, ou la cloche du petit dock).
+- Les notifications des applis Windows, rangées par appli, et celles de MonBureau (nouveau jeu installé, minuteur…).
+- On les efface une par une ou toutes d'un coup.
+
+<br clear="right">
+
+### Des widgets à la taille que tu veux
+
+![Les widgets en mode disposition, avec leurs poignées](docs/captures/widgets-taille.jpg)
+
+- Clic droit sur le bureau > **Disposer les widgets**, puis tire le **bord droit** (largeur), le **bord du bas** (hauteur)
+  ou le **coin** (les deux ; Maj garde les proportions).
+- Le contenu s'adapte à la forme : un widget plus grand montre **plus de choses** (plus de jours de météo,
+  plus de jeux, plus de villes, plus de jours de consommation IA…) et change de disposition en largeur ou en hauteur.
+- **Nouveaux widgets** : consommation de tokens des IA (Claude Code, Codex, API Anthropic, OpenAI, OpenRouter),
+  minuteur, horloges du monde, presse-papiers.
+
+### Et aussi
+
+- **Paramètres plus clairs**, avec des onglets : Général, Apparence, Dock, Dynamic Island, Notifications, Horloge.
+- Le dock et les petits docks ne ressortent que quand la souris touche le bas de l'écran **à leur endroit**.
+- La bibliothèque de jeux se met à jour **toute seule** dès qu'un jeu est installé.
+- **Beaucoup plus léger** : environ 120 Mo de mémoire au lieu de près d'1 Go, et presque rien pour le processeur au repos.
+
+<img src="docs/captures/parametres-ile.jpg" alt="Les paramètres de la Dynamic Island" width="620">
+
+---
+
 ## Ce que fait MonBureau
 
 ### Un dock à la place de la barre des tâches
@@ -42,7 +88,7 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 <img src="docs/captures/dock.jpg" alt="Le dock" width="620">
 
 - Tes applis épinglées et les fenêtres ouvertes, avec un léger grossissement au survol.
-- Tu choisis les applis du dock : **Paramètres > Personnaliser > Applis du dock** (ajouter, remettre dans l'ordre, retirer),
+- Tu choisis les applis du dock : **Paramètres > Dock > Applis du dock** (ajouter, remettre dans l'ordre, retirer),
   ou clic droit sur une icône. Une appli ouverte reste sur son icône, jamais en double.
 - Clic droit sur une icône : épingler, déplacer, ouvrir une nouvelle fenêtre, réduire, fermer.
 - Le dock se range quand une fenêtre passe dessous ou qu'une appli prend tout l'écran,
@@ -83,13 +129,14 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ### Des widgets et une horloge à ton goût
 
-<img src="docs/captures/personnaliser.jpg" alt="Onglet Personnaliser" width="300" align="right">
+<img src="docs/captures/personnaliser.jpg" alt="Paramètres, onglet Apparence" width="420" align="right">
 
 - **Widgets** : musique en cours, météo, calendrier, système (processeur, mémoire, disque), jeux récents,
-  son, réseau, icônes cachées, note. Clic droit sur le bureau > **Ajouter un widget**,
-  puis **Disposer les widgets** pour les déplacer et les agrandir (de 75 à 200 %).
+  son, réseau, icônes cachées, note, consommation IA, minuteur, horloges du monde, presse-papiers.
+  Clic droit sur le bureau > **Ajouter un widget**, puis **Disposer les widgets** pour les déplacer
+  et leur donner la largeur et la hauteur que tu veux.
 - **Horloge** : taille, police, épaisseur, couleur, format (14:05, avec secondes, 2:05 PM), date affichée ou non.
-- **Personnaliser** : couleur du thème, transparence et flou du verre, arrondi des coins,
+- **Apparence** : couleur du thème, transparence et flou du verre, arrondi des coins,
   applis et taille des icônes du dock, grossissement au survol, masquage du dock.
 - Fond d'écran de Windows ou une image à toi.
 - **S'adapte tout seul à l'écran**, sans réglage : ultra-large, 16:9, 16:10, 5:4, portable en 125 % ou 150 %…
@@ -102,9 +149,10 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ## Où on en est
 
-**Version 1.01** : la première version publique (1.00), plus l'adaptation automatique à tous les écrans. MonBureau sert au quotidien sur le PC de son auteur
-(Windows 11, écran ultra-large 3440×1440) : dock, petits docks, widgets, recherche, menu de jeux,
-réglages rapides et son sont complets.
+**Version 1.02** : Dynamic Island, volet des notifications, widgets à la taille voulue et nouveaux widgets,
+paramètres à onglets, et un MonBureau bien plus léger. MonBureau sert au quotidien sur le PC de son auteur
+(Windows 11, écran ultra-large 3440×1440) : dock, petits docks, île, notifications, widgets, recherche,
+menu de jeux, réglages rapides et son sont complets.
 
 ### Limites connues
 
@@ -114,7 +162,7 @@ réglages rapides et son sont complets.
 - **Mode avion** : la tuile coupe le Wi-Fi et le Bluetooth plutôt que d'activer le mode avion officiel de Windows.
 - **Changement de sortie audio** : il passe par la même interface que les paramètres son de Windows,
   qui n'est pas documentée par Microsoft ; une future mise à jour de Windows pourrait la changer.
-- **Notifications** : on garde celles de Windows (Windows + N).
+- **Notifications des autres applis** : Windows demande une autorisation la première fois.
 - **Bibliothèque Epic complète** : il faut le launcher Epic (pas de connexion au compte).
 - Si MonBureau est arrêté brutalement (Gestionnaire des tâches), la barre des tâches Windows peut rester cachée :
   le zip contient **Secours - remettre la barre Windows** pour la faire revenir.
@@ -124,9 +172,9 @@ réglages rapides et son sont complets.
 - Plusieurs écrans (un dock par écran).
 - Mises à jour automatiques et installateur signé (plus d'avertissement de Windows).
 - Liste des réseaux Wi-Fi directement dans les réglages rapides.
-- Centre de notifications et calendrier intégrés.
+- Rendez-vous du calendrier dans le widget Calendrier.
 - Interface en anglais.
-- Nouveaux widgets (presse-papiers, minuteur, raccourcis de dossiers).
+- Widget de raccourcis de dossiers.
 - Thème clair.
 
 Une idée, un bug ? Ouvre une [issue](../../issues).
@@ -138,7 +186,8 @@ Une idée, un bug ? Ouvre une [issue](../../issues).
 Tout reste sur ton PC. Les réglages sont dans `%APPDATA%\MonBureau\settings.json` (ta clé API Steam y est gardée
 si tu en mets une, jamais ailleurs) et le cache des images dans `%LOCALAPPDATA%\MonBureau`.
 MonBureau ne contacte que Steam (covers des jeux, et ta bibliothèque si tu lui donnes une clé API)
-et Open-Meteo pour le widget Météo (seulement la ville choisie).
+et Open-Meteo pour le widget Météo (seulement la ville choisie). Le widget Consommation IA lit les journaux
+de Claude Code et Codex sur ton PC ; si tu lui donnes une clé d'API, il ne l'envoie qu'au service concerné.
 
 ---
 

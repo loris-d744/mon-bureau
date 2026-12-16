@@ -12,11 +12,11 @@ namespace MonBureau.Views;
 public static class SettingsWindow
 {
     /// <param name="show">false : la fenêtre est seulement construite (mode test).</param>
-    public static Window Open(bool show = true, bool customTab = false)
+    public static Window Open(bool show = true, bool customTab = false, string? page = null)
     {
         var app = App.Current;
         var s = app.Settings;
-        var w = Ui.DarkWindow(null, "Paramètres de MonBureau", 580);
+        var w = Ui.DarkWindow(null, "Paramètres de MonBureau", 920);
         var chip = (Style)Application.Current.Resources["Chip"];
 
         // --- Steam ---
@@ -96,30 +96,65 @@ public static class SettingsWindow
 
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "";
-        panel.Children.Add(new TextBlock { Text = $"MonBureau {version}", Opacity = 0.5, FontSize = 12, Margin = new Thickness(0, 18, 0, 0) });
 
-        // --- Onglets ---
-        var host = new Border { Child = general };
-        Border? customHost = null;
-        var tabGeneral = new RadioButton { Style = chip, GroupName = "tab", Content = "Général", IsChecked = true };
-        var tabCustom = new RadioButton { Style = chip, GroupName = "tab", Content = "Personnaliser" };
-        tabGeneral.Checked += (_, _) => host.Child = general;
-        tabCustom.Checked += (_, _) =>
+        // --- Onglets : une liste à gauche, la page choisie à droite ---
+        var nav = new StackPanel();
+        var content = new Border();
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content, Padding = new Thickness(0, 0, 10, 0) };
+        string current = page ?? (customTab ? "Apparence" : "Général");
+        void Build()
         {
-            customHost ??= new Border { Child = Customize(w, () => theme, t => theme = t, () => customHost!) };
-            host.Child = customHost;
-        };
+            nav.Children.Clear();
+            var pages = new List<(string name, string glyph, UIElement body)> { ("Général", "", general) };
+            pages.AddRange(Customize(w, () => theme, t => theme = t, Build));
+            if (!pages.Any(p => p.name == current)) current = "Général";
+            foreach (var (name, glyph, body) in pages)
+            {
+                var item = new RadioButton
+                {
+                    Style = (Style)Application.Current.Resources["NavItem"], GroupName = "nav", IsChecked = name == current,
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children =
+                        {
+                            new TextBlock { Text = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 15, Width = 22, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) },
+                            new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center },
+                        },
+                    },
+                };
+                item.Checked += (_, _) => { current = name; content.Child = body; scroll.ScrollToTop(); };
+                nav.Children.Add(item);
+                if (name == current) content.Child = body;
+            }
+        }
+        Build();
 
-        var root = new StackPanel();
-        root.Children.Add(Ui.Title("Paramètres"));
-        var tabs = Ui.Row(tabGeneral, tabCustom);
-        tabs.Margin = new Thickness(0, 0, 0, 6);
-        root.Children.Add(tabs);
-        // L'onglet « Personnaliser » est long : il défile au lieu de dépasser de l'écran
-        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 280 - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band)), Content = host, Padding = new Thickness(0, 0, 8, 0) });
-        root.Children.Add(Ui.Buttons(cancel, save));
+        var left = new DockPanel { Width = 210, Margin = new Thickness(0, 0, 22, 0) };
+        var title = Ui.Title("Paramètres");
+        DockPanel.SetDock(title, Dock.Top);
+        left.Children.Add(title);
+        var ver = new TextBlock { Text = $"MonBureau {version}", Opacity = 0.45, FontSize = 12, Margin = new Thickness(12, 10, 0, 0) };
+        DockPanel.SetDock(ver, Dock.Bottom);
+        left.Children.Add(ver);
+        left.Children.Add(nav);
+
+        // Hauteur fixe : la fenêtre ne change pas de taille d'un onglet à l'autre
+        double height = Math.Clamp(SystemParameters.WorkArea.Height - 220 - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band), 380, 640);
+        var right = new DockPanel();
+        var buttons = Ui.Buttons(cancel, save);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        right.Children.Add(buttons);
+        scroll.Height = height;
+        right.Children.Add(scroll);
+
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.Children.Add(left);
+        Grid.SetColumn(right, 1);
+        root.Children.Add(right);
         w.Content = Ui.Frame(root);
-        if (customTab) tabCustom.IsChecked = true;
         if (show) w.ShowDialog();
         return w;
     }
@@ -246,16 +281,19 @@ public static class SettingsWindow
     /// L'onglet « Personnaliser ». Chaque réglage s'applique tout de suite à tout le bureau (aperçu en direct).
     /// <paramref name="host"/> permet de reconstruire l'onglet après « Par défaut ».
     /// </summary>
-    private static UIElement Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Func<Border> host)
+    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild)
     {
         var t = get();
         var chip = (Style)Application.Current.Resources["Chip"];
         var dim = Ui.B("#B3FFFFFF");
         void Preview() => Theme.Apply(t);
 
-        var panel = new StackPanel();
+        var pages = new List<(string name, string glyph, UIElement body)>();
+        StackPanel panel = null!;
+        void Page(string name, string glyph) { panel = new StackPanel(); pages.Add((name, glyph, panel)); }
 
         // --- Couleur du thème ---
+        Page("Apparence", "\uE790");
         panel.Children.Add(Section("Couleur du thème"));
         var colorName = new TextBlock { FontSize = 13, Foreground = dim, Margin = new Thickness(0, 0, 0, 8) };
         var swatches = new WrapPanel();
@@ -301,6 +339,7 @@ public static class SettingsWindow
         panel.Children.Add(SliderRow("Arrondi des coins", 0.4, 1.4, t.Roundness, Pct, v => { t.Roundness = v; Preview(); }));
 
         // --- Dock ---
+        Page("Dock", "\uE8A9");
         panel.Children.Add(Section("Dock"));
         panel.Children.Add(Ui.Label("Taille des icônes"));
         panel.Children.Add(Chips("size", new[] { ("Petite", 48.0), ("Moyenne", 58.0), ("Grande", 68.0), ("Très grande", 76.0) }, t.DockIcon, v => { t.DockIcon = v; Preview(); }));
@@ -316,11 +355,10 @@ public static class SettingsWindow
         panel.Children.Add(DockAppsEditor(dim));
 
         // --- Dynamic Island ---
-        panel.Children.Add(Section("Dynamic Island (en haut au milieu de l'écran)"));
+        Page("Dynamic Island", "\uE7C4");
+        panel.Children.Add(Section("Dynamic Island"));
         panel.Children.Add(new TextBlock { Text = "Elle sort quand la souris touche le haut de l'écran, au milieu — même en y glissant un fichier.", Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         panel.Children.Add(TextChips("island", new[] { ("Activée", "1"), ("Désactivée", "0") }, t.IslandEnabled ? "1" : "0", v => { t.IslandEnabled = v == "1"; Preview(); }));
-        panel.Children.Add(Ui.Label("Style"));
-        panel.Children.Add(TextChips("islandStyle", new[] { ("Noire, comme l'iPhone", "black"), ("Verre liquide", "glass") }, t.IslandStyle, v => { t.IslandStyle = v; Preview(); }));
         panel.Children.Add(Ui.Label("Ce qu'elle montre"));
         var parts = new WrapPanel();
         parts.Children.Add(Toggle("Musique en cours", t.IslandMusic, v => { t.IslandMusic = v; Preview(); }));
@@ -330,6 +368,7 @@ public static class SettingsWindow
         panel.Children.Add(SliderRow("Zone qui la fait sortir", 120, 900, t.IslandZone, v => $"{Math.Round(v)} px", v => { t.IslandZone = Math.Round(v); Preview(); }));
 
         // --- Notifications ---
+        Page("Notifications", "\uEA8F");
         panel.Children.Add(Section("Notifications"));
         var notif = new WrapPanel();
         notif.Children.Add(Toggle("Sortent du coin en haut à droite", t.NotifHotCorner, v => { t.NotifHotCorner = v; Preview(); }));
@@ -337,6 +376,7 @@ public static class SettingsWindow
         panel.Children.Add(notif);
 
         // --- Horloge ---
+        Page("Horloge", "\uE823");
         panel.Children.Add(Section("Horloge"));
         panel.Children.Add(SliderRow("Taille", 60, 260, t.ClockSize, v => $"{Math.Round(v)}", v => { t.ClockSize = Math.Round(v); Preview(); }));
         panel.Children.Add(Ui.Label("Police"));
@@ -355,7 +395,7 @@ public static class SettingsWindow
             if (name == null) { MessageBox.Show(w, "Cette police n'est pas installée sur ce PC.", "MonBureau"); return; }
             t.ClockFont = name;
             Preview();
-            host().Child = Customize(w, get, set, host); // la nouvelle police apparaît dans la liste
+            rebuild(); // la nouvelle police apparaît dans la liste
         };
         fontRow.Children.Add(otherFont);
         panel.Children.Add(fontRow);
@@ -392,7 +432,7 @@ public static class SettingsWindow
         panel.Children.Add(TextChips("date", new[] { ("Afficher", "1"), ("Masquer", "0") }, t.ClockDate ? "1" : "0", v => { t.ClockDate = v == "1"; Preview(); }));
 
         // --- Par défaut ---
-        var reset = Ui.Button("Par défaut");
+        var reset = Ui.Button("Tout remettre par défaut");
         reset.Margin = new Thickness(0, 16, 0, 0);
         reset.HorizontalAlignment = HorizontalAlignment.Left;
         reset.Click += (_, _) =>
@@ -400,10 +440,13 @@ public static class SettingsWindow
             var fresh = new ThemeSettings();
             set(fresh);
             Theme.Apply(fresh);
-            host().Child = Customize(w, get, set, host);
+            rebuild();
         };
-        panel.Children.Add(reset);
-        return panel;
+        ((StackPanel)pages[0].body).Children.Add(reset); // remet tout le style par défaut
+        // Le premier titre de chaque page colle au haut de la page
+        foreach (var (_, _, body) in pages)
+            if (body is StackPanel sp && sp.Children.Count > 0 && sp.Children[0] is FrameworkElement first) first.Margin = new Thickness(0, 0, 0, first.Margin.Bottom);
+        return pages;
 
         // ------------------------------------------------------------ petits éléments
 

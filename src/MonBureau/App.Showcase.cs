@@ -19,6 +19,8 @@ public partial class App
         Directory.CreateDirectory(dir);
         var minimized = new List<IntPtr>();
         var before = Settings.Widgets.Select(w => w.Id).ToHashSet();
+        var demoDir = Path.Combine(Path.GetTempPath(), "MonBureau-vitrine");
+        List<string>? shelf = null;
         try
         {
             // Le bureau seul : les fenêtres sont réduites (et rouvertes à la fin)
@@ -27,13 +29,55 @@ public partial class App
             _bar.Reveal(instant: true);
             await Task.Delay(9000);
 
-            // Quelques widgets de démonstration si le bureau est vide (retirés à la fin)
-            var have = Settings.Widgets.Select(w => w.Type).ToHashSet();
-            foreach (var (type, size) in new[] { ("calendar", "s"), ("system", "m"), ("games", "l") })
-                if (!have.Contains(type)) { _desktop!.TestAddWidget(type, size); await Task.Delay(300); }
+            // Rien de personnel à l'écran : un morceau et des notifications de démonstration
+            Services.NowPlaying.SetDemo("Lumière d'été", "Les Rêveurs");
+            Services.Notifications.Demo = DemoNotifications();
+
+            // Des widgets de démonstration, de formes et de tailles variées, si le bureau est vide (retirés à la fin)
+            if (Settings.Widgets.Count == 0)
+                foreach (var (type, w, h, x, y, data) in new (string, double, double, double, double, Dictionary<string, string>?)[]
+                {
+                    ("weather", 388, 184, 0.17, 0.42, new() { ["city"] = "Paris" }),
+                    ("music", 210, 410, 0.07, 0.62, null),
+                    ("calendar", 388, 388, 0.2, 0.75, null),
+                    ("games", 660, 300, 0.8, 0.4, null),
+                    ("system", 220, 400, 0.71, 0.75, null),
+                    ("worldclock", 420, 184, 0.86, 0.64, null),
+                    ("timer", 184, 184, 0.9, 0.85, null),
+                })
+                { _desktop!.TestAddWidget(type, w, h, new Point(x, y), data); await Task.Delay(300); }
             _desktop!.TestStopEditing();
             await Task.Delay(2500);
             Grab(dir, "1-bureau");
+
+            // Les widgets en mode disposition : bords et coin à tirer
+            _desktop.TestStartEditing();
+            await Task.Delay(900);
+            Grab(dir, "10-widgets-taille");
+            _desktop.TestStopEditing();
+            await Task.Delay(800);
+
+            // Dynamic Island, avec des fichiers de démonstration sur l'étagère
+            Directory.CreateDirectory(demoDir);
+            foreach (var name in new[] { "Photo plage.jpg", "Rapport annuel.pdf", "Présentation.pptx" }) File.WriteAllText(Path.Combine(demoDir, name), "");
+            shelf = Settings.IslandShelf.ToList();
+            Settings.IslandShelf.Clear();
+            Settings.IslandShelf.AddRange(Directory.GetFiles(demoDir));
+            _island ??= new IslandWindow();
+            _island.TestHold = true;
+            _island.Open();
+            await Task.Delay(1800);
+            Grab(dir, "11-ile");
+            _island.TestHold = false;
+            _island.Close_();
+            await Task.Delay(900);
+
+            // Le volet des notifications
+            OpenNotifications();
+            await Task.Delay(1500);
+            Grab(dir, "12-notifications");
+            _notifs?.Close_();
+            await Task.Delay(700);
 
             _bar.TestHoverDock();
             await Task.Delay(260);
@@ -65,6 +109,12 @@ public partial class App
             Grab(dir, "8-personnaliser");
             sw.Close();
             await Task.Delay(500);
+            sw = SettingsWindow.Open(show: false, page: "Dynamic Island");
+            sw.Show();
+            await Task.Delay(1200);
+            Grab(dir, "13-parametres-ile");
+            sw.Close();
+            await Task.Delay(500);
 
             OpenGameMenu();
             await Task.Delay(3500);
@@ -75,12 +125,32 @@ public partial class App
         catch (Exception ex) { Log(ex); File.WriteAllText(Path.Combine(dir, "erreur.txt"), ex.ToString()); }
         finally
         {
+            Services.NowPlaying.SetDemo(null, null);
+            Services.Notifications.Demo = null;
+            if (shelf != null) { Settings.IslandShelf.Clear(); Settings.IslandShelf.AddRange(shelf); Settings.Save(); }
+            try { if (Directory.Exists(demoDir)) Directory.Delete(demoDir, true); } catch { }
             try { _desktop?.TestRemoveWidgets(Settings.Widgets.Where(w => !before.Contains(w.Id)).Select(w => w.Id).ToList()); } catch { }
             await Task.Delay(800);
             // Rouvertes de la plus basse à la plus haute : celle qui était devant revient devant
             for (int i = minimized.Count - 1; i >= 0; i--) { ShowWindow(minimized[i], 9 /* SW_RESTORE */); await Task.Delay(60); }
             Quit();
         }
+    }
+
+    /// <summary>Des notifications inventées pour les captures (jamais les vraies).</summary>
+    private static List<Services.NotificationItem> DemoNotifications()
+    {
+        var now = DateTime.Now;
+        Services.NotificationItem N(string key, string app, string title, string body, int minutes, string glyph) =>
+            new() { Key = "demo:" + key, App = app, Title = title, Body = body, Time = now.AddMinutes(-minutes), Glyph = glyph };
+        return new()
+        {
+            N("1", "MonBureau", "Nouveau jeu installé", "Hollow Knight est prêt à jouer.", 1, "\uE7FC"),
+            N("2", "MonBureau", "C'est l'heure !", "Le minuteur de 25 min est terminé.", 14, "\uE916"),
+            N("3", "Steam", "Téléchargement terminé", "Ton jeu est à jour.", 38, "\uE896"),
+            N("4", "Calendrier", "Rendez-vous demain", "Dentiste à 10:00", 75, "\uE787"),
+            N("5", "Courrier", "Nouveau message", "Ta commande a été expédiée.", 130, "\uE715"),
+        };
     }
 
     /// <summary>Réduit les fenêtres d'applis visibles (dans l'ordre où elles sont empilées, la plus haute d'abord).</summary>

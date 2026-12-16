@@ -73,6 +73,7 @@ public static class NowPlaying
     {
         try
         {
+            if (_demo) return;
             var s = _session;
             if (s == null) { Title = Artist = null; Art = null; Playing = false; Raise(); return; }
             Playing = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -115,6 +116,23 @@ public static class NowPlaying
             Raise();
         }
         catch { }
+    }
+
+    private static bool _demo;
+
+    /// <summary>Mode vitrine : un morceau de démonstration à la place de ce qui joue vraiment (null : retour au vrai).</summary>
+    internal static void SetDemo(string? title, string? artist)
+    {
+        _demo = title != null;
+        Title = title;
+        Artist = artist;
+        Art = null;
+        Playing = title != null;
+        Duration = title != null ? TimeSpan.FromSeconds(204) : TimeSpan.Zero;
+        Position = TimeSpan.FromSeconds(72);
+        _positionAt = DateTime.Now;
+        if (title == null) _ = UpdateAsync();
+        Raise();
     }
 
     private static void Raise() => App.Current?.Dispatcher.BeginInvoke(() => _changed?.Invoke());

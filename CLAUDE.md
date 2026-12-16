@@ -42,8 +42,8 @@ dans les coins, widgets, heure, recherche, panneau applis et jeux, menu de jeux 
   la copie installée à la fin.
 - Modes utiles :
   - `--diagnostic <fichier>` : liste les jeux, les applis, le dock et les fenêtres ouvertes.
-  - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 9 captures de l'écran
-    (bureau, dock, son, réglages rapides, icônes cachées, applis, jeux, personnaliser, menu de jeux) puis quitte.
+  - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 13 captures de l'écran
+    (bureau, widgets en disposition, île, notifications, dock, son, réglages rapides, icônes cachées, applis, jeux, apparence, réglages de l'île, menu de jeux) avec musique et notifications de démo, puis quitte.
 - Avant un test qui change les réglages, sauvegarder `settings.json` et le remettre après.
 - Pour tester d'autres résolutions : changer la résolution juste le temps du test (ChangeDisplaySettings,
   sans l'enregistrer), et toujours la remettre ensuite dans un `finally`.
@@ -60,6 +60,6 @@ dans les coins, widgets, heure, recherche, panneau applis et jeux, menu de jeux 
 
 ## Où on en est
 
-- Dernière version publiée : **v1.01** (adaptation automatique à tous les écrans).
+- Dernière version publiée : **v1.02** (Dynamic Island, notifications, widgets redimensionnables, mémoire allégée).
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).
