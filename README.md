@@ -42,6 +42,8 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 <img src="docs/captures/dock.jpg" alt="Le dock" width="620">
 
 - Tes applis épinglées et les fenêtres ouvertes, avec un léger grossissement au survol.
+- Tu choisis les applis du dock : **Paramètres > Personnaliser > Applis du dock** (ajouter, remettre dans l'ordre, retirer),
+  ou clic droit sur une icône. Une appli ouverte reste sur son icône, jamais en double.
 - Clic droit sur une icône : épingler, déplacer, ouvrir une nouvelle fenêtre, réduire, fermer.
 - Le dock se range quand une fenêtre passe dessous ou qu'une appli prend tout l'écran,
   et revient quand la souris touche le bas de l'écran (comme sur Mac).
@@ -88,7 +90,7 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
   puis **Disposer les widgets** pour les déplacer et les agrandir (de 75 à 200 %).
 - **Horloge** : taille, police, épaisseur, couleur, format (14:05, avec secondes, 2:05 PM), date affichée ou non.
 - **Personnaliser** : couleur du thème, transparence et flou du verre, arrondi des coins,
-  taille des icônes du dock, grossissement au survol, masquage du dock.
+  applis et taille des icônes du dock, grossissement au survol, masquage du dock.
 - Fond d'écran de Windows ou une image à toi.
 
 <br clear="right">

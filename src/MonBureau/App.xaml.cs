@@ -363,6 +363,15 @@ public partial class App : Application
             sb.AppendLine($"=== APPLICATIONS ({Library.Apps.Count})");
             foreach (var a in Library.SortApps(Library.Apps, "name"))
                 sb.AppendLine($"{a.Name} | {a.AppPath}");
+            sb.AppendLine();
+            sb.AppendLine($"=== DOCK : " + string.Join(", ", Library.Dock.Select(a => $"{a.Name} ({a.AppPath})")));
+            sb.AppendLine("=== FENÊTRES OUVERTES");
+            foreach (var (h, title) in WindowTracker.Enumerate())
+            {
+                var exe = WindowTracker.ProcessPath(h);
+                var aumid = WindowTracker.AppUserModelId(h);
+                sb.AppendLine($"{title} | exe={exe} | aumid={aumid} | appli={Library.FindApp(exe, aumid)?.Name ?? "(aucune)"}");
+            }
         }
         catch (Exception ex) { sb.AppendLine("ERREUR : " + ex); }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);

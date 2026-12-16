@@ -36,6 +36,8 @@ Tes réglages sont gardés.
 - Touche Windows : ouvre la recherche (applis, jeux, fichiers).
 - Dock en bas : tes applis épinglées et ouvertes. Clic droit sur une
   icône pour l'épingler, la déplacer ou fermer la fenêtre.
+- Choisir les applis du dock : engrenage en haut > « Personnaliser »
+  > « Applis du dock » (ajouter, remettre dans l'ordre, retirer).
 - La flèche à droite du dock : déplie toutes tes applis et tes jeux.
 - Petit dock de gauche : la corbeille et le menu d'alimentation
   (verrouiller, veille, redémarrer, arrêter, quitter MonBureau).

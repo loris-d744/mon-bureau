@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
+using MonBureau.Models;
 using MonBureau.Services;
 
 namespace MonBureau.Views;
@@ -123,6 +124,116 @@ public static class SettingsWindow
         return w;
     }
 
+    // =================================================================== Applis du dock
+
+    /// <summary>
+    /// La liste des applis du dock : les remettre dans l'ordre, les retirer, en ajouter d'autres.
+    /// S'applique tout de suite (comme le clic droit sur le dock), sans attendre « Enregistrer ».
+    /// </summary>
+    private static UIElement DockAppsEditor(Brush dim)
+    {
+        var lib = App.Current.Library;
+        var flat = (Style)Application.Current.Resources["Flat"];
+        var iconFont = (FontFamily)Application.Current.Resources["IconFont"];
+        var root = new StackPanel();
+        var list = new StackPanel();
+        var picker = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        var search = Ui.TextBox();
+        var results = new StackPanel();
+
+        Button Glyph(string glyph, string tip, Action onClick, bool enabled = true)
+        {
+            var b = new Button
+            {
+                Style = flat, ToolTip = tip, IsEnabled = enabled, Width = 32, Height = 32, Opacity = enabled ? 1 : 0.3,
+                Content = new TextBlock { Text = glyph, FontFamily = iconFont, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            b.Click += (_, _) => { onClick(); Refresh(); };
+            return b;
+        }
+
+        FrameworkElement AppLabel(AppItem a) => new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                new Image { Source = a.Icon, Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) },
+                new TextBlock { Text = a.Name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+            },
+        };
+
+        void Refresh()
+        {
+            list.Children.Clear();
+            var dock = lib.Dock;
+            if (dock.Count == 0)
+                list.Children.Add(new TextBlock { Text = "Le dock est vide : ajoute une appli ci-dessous.", FontSize = 13, Foreground = dim, Margin = new Thickness(0, 2, 0, 4) });
+            for (int i = 0; i < dock.Count; i++)
+            {
+                var a = dock[i];
+                var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var buttons = Ui.Row(
+                    Glyph("", "Vers la gauche", () => lib.MoveInDock(a, -1), i > 0),
+                    Glyph("", "Vers la droite", () => lib.MoveInDock(a, 1), i < dock.Count - 1),
+                    Glyph("", "Retirer du dock", () => lib.SetInDock(a, false)));
+                Grid.SetColumn(buttons, 1);
+                row.Children.Add(AppLabel(a));
+                row.Children.Add(buttons);
+                list.Children.Add(row);
+            }
+            FillResults();
+        }
+
+        // Toutes les applis installées qui ne sont pas déjà dans le dock (une seule fois chacune)
+        void FillResults()
+        {
+            results.Children.Clear();
+            if (picker.Visibility != Visibility.Visible) return;
+            var q = search.Text.Trim();
+            var inDock = lib.Dock.Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var apps = lib.AllApps
+                .Where(a => !inDock.Contains(a.Name) && (q.Length == 0 || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                .DistinctBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Take(60).ToList();
+            if (apps.Count == 0)
+                results.Children.Add(new TextBlock { Text = "Aucune appli trouvée.", FontSize = 13, Foreground = dim, Margin = new Thickness(4) });
+            foreach (var a in apps)
+            {
+                var b = new Button { Style = flat, Content = AppLabel(a), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 4, 6, 4), ToolTip = "Ajouter au dock" };
+                b.Click += (_, _) => { lib.SetInDock(a, true); Refresh(); };
+                results.Children.Add(b);
+            }
+        }
+
+        var add = Ui.Button("Ajouter une appli…");
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.Margin = new Thickness(0, 6, 0, 0);
+        add.Click += (_, _) =>
+        {
+            bool open = picker.Visibility != Visibility.Visible;
+            picker.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            add.Content = open ? "Fermer la liste" : "Ajouter une appli…";
+            if (open) { FillResults(); search.Focus(); }
+        };
+        search.TextChanged += (_, _) => FillResults();
+        picker.Children.Add(search);
+        picker.Children.Add(new ScrollViewer { MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = results, Margin = new Thickness(0, 6, 0, 0) });
+
+        root.Children.Add(list);
+        root.Children.Add(add);
+        root.Children.Add(picker);
+        root.Children.Add(new TextBlock
+        {
+            Text = "Les changements s'appliquent tout de suite. Clic droit sur une icône du dock ou du panneau des applis marche aussi.",
+            FontSize = 12, Foreground = dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+        });
+        Refresh();
+        return root;
+    }
+
     // =================================================================== Personnaliser
 
     private static readonly (string name, string hex)[] Presets =
@@ -197,6 +308,8 @@ public static class SettingsWindow
         panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
         panel.Children.Add(Ui.Label("Affichage du dock"));
         panel.Children.Add(Chips("hide", new[] { ("Se cache quand une fenêtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
+        panel.Children.Add(Ui.Label("Applis du dock"));
+        panel.Children.Add(DockAppsEditor(dim));
 
         // --- Horloge ---
         panel.Children.Add(Section("Horloge"));

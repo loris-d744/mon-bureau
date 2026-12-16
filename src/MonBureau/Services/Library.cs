@@ -335,7 +335,9 @@ public sealed class Library
             if (Settings.DockApps == null || !ids.SequenceEqual(Settings.DockApps)) { Settings.DockApps = ids; Settings.Save(); }
         }
         var byId = AllApps.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
-        Dock = Settings.DockApps.Select(id => byId.GetValueOrDefault(id)).OfType<AppItem>().ToList();
+        // Jamais deux fois la même appli : ni le même identifiant, ni deux raccourcis du même nom
+        Dock = Settings.DockApps.Distinct().Select(id => byId.GetValueOrDefault(id)).OfType<AppItem>()
+            .DistinctBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public bool InDock(AppItem a) => Settings.DockApps?.Contains(a.Id) == true;
@@ -345,6 +347,9 @@ public sealed class Library
         Settings.DockEdited = true;
         Settings.DockApps ??= new();
         Settings.DockApps.Remove(a.Id);
+        // Le dock suivait la liste par défaut : on part de ce qui est affiché
+        if (Settings.DockApps.Count == 0 && Dock.Count > 0) Settings.DockApps.AddRange(Dock.Select(d => d.Id));
+        Settings.DockApps.RemoveAll(id => id == a.Id || Dock.Any(d => d.Id == id && d.Name.Equals(a.Name, StringComparison.OrdinalIgnoreCase)));
         if (inDock) Settings.DockApps.Add(a.Id);
         Settings.Save();
         Rebuild();
@@ -354,6 +359,8 @@ public sealed class Library
     public void MoveInDock(AppItem a, int dir)
     {
         Settings.DockEdited = true;
+        // On travaille sur ce que montre le dock (sans les applis désinstallées ni les doublons)
+        Settings.DockApps = Dock.Select(d => d.Id).ToList();
         var list = Settings.DockApps;
         int i = list?.IndexOf(a.Id) ?? -1;
         if (list == null || i < 0) return;
@@ -388,7 +395,35 @@ public sealed class Library
             var target = KnownFolders.Resolve(a.AppPath) ?? (Path.IsPathRooted(a.AppPath) ? a.AppPath : null);
             if (target != null && string.Equals(target, exePath, StringComparison.OrdinalIgnoreCase)) return a;
         }
-        return null;
+        return exePath == null ? null : FindLaunchedApp(exePath);
+    }
+
+    /// <summary>
+    /// Applis dont le raccourci ne pointe pas sur le programme qui ouvre la fenêtre : Discord, Slack, Teams…
+    /// lancés par « Update.exe », ou un lanceur qui démarre le vrai programme. Sans ça, le dock montrerait
+    /// l'icône épinglée et, à côté, une deuxième icône pour la fenêtre ouverte.
+    /// </summary>
+    private AppItem? FindLaunchedApp(string exePath)
+    {
+        if (exePath.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) return null;
+        var file = Path.GetFileNameWithoutExtension(exePath);
+
+        // Applis « Squirrel » : com.squirrel.Discord.Discord ↔ %LOCALAPPDATA%\Discord\app-1.0.9273\Discord.exe
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (var a in AllApps)
+        {
+            if (!a.AppPath.StartsWith("com.squirrel.", StringComparison.OrdinalIgnoreCase)) continue;
+            var parts = a.AppPath.Split('.');
+            if (parts.Length >= 4 && file.Equals(parts[3], StringComparison.OrdinalIgnoreCase)
+                && exePath.StartsWith(Path.Combine(local, parts[2]) + "\\", StringComparison.OrdinalIgnoreCase))
+                return a;
+        }
+
+        // Sinon, le nom que le programme se donne : celui du dock d'abord, puis n'importe quelle appli
+        string? desc = null;
+        try { desc = FileVersionInfo.GetVersionInfo(exePath).FileDescription?.Trim(); } catch { }
+        bool Same(AppItem a) => a.Name.Equals(desc, StringComparison.OrdinalIgnoreCase) || a.Name.Equals(file, StringComparison.OrdinalIgnoreCase);
+        return Dock.FirstOrDefault(Same) ?? AllApps.FirstOrDefault(Same);
     }
 
     // ------------------------------------------------------------ « Mes applis »
