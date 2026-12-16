@@ -51,6 +51,7 @@ public partial class BarWindow : Window
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
+        foreach (var s in new[] { LeftShadow, RightShadow, ShellShadow }) Glass.HollowShadow(s);
         BuildCorners();
         InitAutoHide();
         ApplyTheme();

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -37,7 +37,7 @@ public partial class BarWindow
         _leftAt = DateTime.Now.AddSeconds(1);
     }
 
-    private int _coverTick;
+    private long _lastCover = long.MinValue / 2, _lastCorners = long.MinValue / 2;
     private bool _covered;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
@@ -54,10 +54,24 @@ public partial class BarWindow
         if (hwnd != IntPtr.Zero && GetWindowThreadProcessId(hwnd, out uint pid) != 0 && pid == Environment.ProcessId) hwnd = _lastForeground;
         if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
         // Seulement une vraie fenêtre d'appli (pas le fond d'écran, la barre Windows…)
-        if (!WindowTracker.Enumerate().Any(w => w.hwnd == hwnd)) return false;
+        if (!IsAppWindow(hwnd)) return false;
         if (IsZoomed(hwnd)) return true;
         int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
         return GetWindowRect(hwnd, out var r) && r.Left <= 0 && r.Top <= 0 && r.Right >= sw && r.Bottom >= sh;
+    }
+
+    /// <summary>Une fenêtre d'appli comme celles de la barre des tâches (pas le fond d'écran, la barre Windows…).</summary>
+    private static bool IsAppWindow(IntPtr h)
+    {
+        if (Native.NativeMethods.GetWindow(h, GW_OWNER) != IntPtr.Zero) return false;
+        long ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
+        if ((ex & WS_EX_TOOLWINDOW) != 0 && (ex & WS_EX_APPWINDOW) == 0) return false;
+        if (Native.NativeMethods.DwmGetWindowAttribute(h, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return false;
+        GetWindowThreadProcessId(h, out uint pid);
+        if (pid == Environment.ProcessId || GetWindowTextLength(h) == 0) return false;
+        var cls = new System.Text.StringBuilder(64);
+        GetClassName(h, cls, cls.Capacity);
+        return cls.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
     }
 
     /// <summary>Hauteur à faire disparaître : le dock, sa marge et son ombre.</summary>
@@ -66,8 +80,14 @@ public partial class BarWindow
     private void WatchEdge()
     {
         if (TestFreeze) return;
+        long now = Environment.TickCount64;
         // Le dock ne se cache que si l'appli au premier plan prend tout l'écran (agrandie ou plein écran)
-        if (_coverTick++ % 4 == 0) _covered = AppCoversScreen();
+        if (now - _lastCover >= 200) { _lastCover = now; _covered = AppCoversScreen(); }
+        // Les petits docks laissent la place aux fenêtres qui passent dessous
+        if (now - _lastCorners >= 250 && GetCursorPos(out var cur)) { _lastCorners = now; WatchCorners(cur); }
+        // Économie : on ne surveille le bas de l'écran souvent que quand le dock peut se cacher
+        var wanted = TimeSpan.FromMilliseconds(AutoHide && _covered ? 50 : 200);
+        if (_edgeTimer.Interval != wanted) _edgeTimer.Interval = wanted;
         if (!AutoHide || !_covered)
         {
             if (!_shown) Reveal();
@@ -116,7 +136,8 @@ public partial class BarWindow
     {
         _shown = true;
         _leftAt = DateTime.MaxValue;
-        if (instant) { _slide.BeginAnimation(TranslateTransform.YProperty, null); _slide.Y = 0; return; }
+        if (instant) { _slide.BeginAnimation(TranslateTransform.YProperty, null); _slide.Y = 0; Glass.SyncFloating(); return; }
+        Glass.Follow(320);
         _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -129,6 +150,7 @@ public partial class BarWindow
         _shown = false;
         _leftAt = DateTime.MaxValue;
         if (_flyout != null) _flyout.IsOpen = false;
+        Glass.Follow(360);
         _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(HiddenOffset, TimeSpan.FromMilliseconds(300))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },

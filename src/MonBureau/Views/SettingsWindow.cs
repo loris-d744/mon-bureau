@@ -110,7 +110,8 @@ public static class SettingsWindow
         var tabs = Ui.Row(tabGeneral, tabCustom);
         tabs.Margin = new Thickness(0, 0, 0, 6);
         root.Children.Add(tabs);
-        root.Children.Add(host);
+        // L'onglet « Personnaliser » est long : il défile au lieu de dépasser de l'écran
+        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 280), Content = host, Padding = new Thickness(0, 0, 8, 0) });
         root.Children.Add(Ui.Buttons(cancel, save));
         w.Content = Ui.Frame(root);
         if (customTab) tabCustom.IsChecked = true;
@@ -190,6 +191,61 @@ public static class SettingsWindow
         panel.Children.Add(Ui.Label("Affichage du dock"));
         panel.Children.Add(Chips("hide", new[] { ("Se cache si une appli prend tout l'écran", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
 
+        // --- Horloge ---
+        panel.Children.Add(Section("Horloge"));
+        panel.Children.Add(SliderRow("Taille", 60, 260, t.ClockSize, v => $"{Math.Round(v)}", v => { t.ClockSize = Math.Round(v); Preview(); }));
+        panel.Children.Add(Ui.Label("Police"));
+        var installed = new HashSet<string>(Fonts.SystemFontFamilies.Select(f => f.Source), StringComparer.OrdinalIgnoreCase);
+        var fonts = new List<(string label, string value)>();
+        foreach (var (label, family) in new[] { ("Segoe UI", "Segoe UI"), ("Variable", "Segoe UI Variable Display"), ("Bahnschrift", "Bahnschrift"), ("Georgia", "Georgia"), ("Consolas", "Consolas"), ("Cascadia", "Cascadia Code"), ("Impact", "Impact") })
+            if (installed.Contains(family)) fonts.Add((label, family));
+        if (!fonts.Any(f => f.value.Equals(t.ClockFont, StringComparison.OrdinalIgnoreCase))) fonts.Add((t.ClockFont, t.ClockFont));
+        var fontRow = TextChips("font", fonts.ToArray(), t.ClockFont, v => { t.ClockFont = v; Preview(); }, showFont: true);
+        var otherFont = new Button { Style = (Style)Application.Current.Resources["Flat"], Content = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(14, 6, 14, 6), Background = Ui.B("#26FFFFFF"), Child = new TextBlock { Text = "Autre police…", FontSize = 13 } }, Margin = new Thickness(0, 0, 6, 6) };
+        otherFont.Click += (_, _) =>
+        {
+            var answer = InputWindow.Ask(w, "Police de l'horloge", "Nom d'une police installée (par ex. Arial Black) :", t.ClockFont);
+            if (answer == null) return;
+            var name = installed.FirstOrDefault(f => f.Equals(answer.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name == null) { MessageBox.Show(w, "Cette police n'est pas installée sur ce PC.", "MonBureau"); return; }
+            t.ClockFont = name;
+            Preview();
+            host().Child = Customize(w, get, set, host); // la nouvelle police apparaît dans la liste
+        };
+        fontRow.Children.Add(otherFont);
+        panel.Children.Add(fontRow);
+        panel.Children.Add(Ui.Label("Épaisseur"));
+        panel.Children.Add(TextChips("weight", new[] { ("Très fine", "Thin"), ("Fine", "Light"), ("Normale", "Normal"), ("Grasse", "Bold") }, t.ClockWeight, v => { t.ClockWeight = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Couleur"));
+        var clockColors = new WrapPanel();
+        void RefreshClockColors()
+        {
+            clockColors.Children.Clear();
+            clockColors.Children.Add(Swatch("Blanc", Colors.White, null, t.ClockColor.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase), () => PickClock("#FFFFFF")));
+            clockColors.Children.Add(Swatch("Couleur du thème", Theme.AccentOf(t), "", t.ClockColor == "accent", () => PickClock("accent")));
+            foreach (var (name, hex) in Presets) clockColors.Children.Add(Swatch(name, (Color)ColorConverter.ConvertFromString(hex), null, t.ClockColor.Equals(hex, StringComparison.OrdinalIgnoreCase), () => PickClock(hex)));
+            bool custom = t.ClockColor != "accent" && !t.ClockColor.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase) && !Presets.Any(p => p.hex.Equals(t.ClockColor, StringComparison.OrdinalIgnoreCase));
+            Color customColor = Color.FromArgb(0x30, 255, 255, 255);
+            if (custom) try { customColor = (Color)ColorConverter.ConvertFromString(t.ClockColor); } catch { }
+            clockColors.Children.Add(Swatch("Couleur perso…", customColor, "", custom, AskClockColor));
+        }
+        void PickClock(string color) { t.ClockColor = color; Preview(); RefreshClockColors(); }
+        void AskClockColor()
+        {
+            var answer = InputWindow.Ask(w, "Couleur de l'horloge", "Code couleur (par ex. #FF8800) :", t.ClockColor.StartsWith('#') ? t.ClockColor : "#FFFFFF");
+            if (answer == null) return;
+            var hex = answer.Trim();
+            if (!hex.StartsWith('#')) hex = "#" + hex;
+            try { var c = (Color)ColorConverter.ConvertFromString(hex); PickClock(Theme.Hex(c)); }
+            catch { MessageBox.Show(w, "Ce code couleur n'est pas reconnu.\nExemple : #FF8800", "MonBureau"); }
+        }
+        RefreshClockColors();
+        panel.Children.Add(clockColors);
+        panel.Children.Add(Ui.Label("Format"));
+        panel.Children.Add(TextChips("format", new[] { ("14:05", "24"), ("14:05:32", "24s"), ("2:05 PM", "12") }, t.ClockFormat, v => { t.ClockFormat = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Date sous l'heure"));
+        panel.Children.Add(TextChips("date", new[] { ("Afficher", "1"), ("Masquer", "0") }, t.ClockDate ? "1" : "0", v => { t.ClockDate = v == "1"; Preview(); }));
+
         // --- Par défaut ---
         var reset = Ui.Button("Par défaut");
         reset.Margin = new Thickness(0, 16, 0, 0);
@@ -232,6 +288,20 @@ public static class SettingsWindow
             foreach (var (label, value) in choices)
             {
                 var rb = new RadioButton { Style = chip, GroupName = group + w.GetHashCode(), Content = label, IsChecked = Math.Abs(value - current) < 0.01 };
+                rb.Checked += (_, _) => onPick(value);
+                row.Children.Add(rb);
+            }
+            return row;
+        }
+
+        WrapPanel TextChips(string group, (string label, string value)[] choices, string current, Action<string> onPick, bool showFont = false)
+        {
+            var row = new WrapPanel();
+            foreach (var (label, value) in choices)
+            {
+                var rb = new RadioButton { Style = chip, GroupName = group + w.GetHashCode(), IsChecked = value.Equals(current, StringComparison.OrdinalIgnoreCase) };
+                // Le nom de chaque police est écrit dans cette police
+                rb.Content = showFont ? new TextBlock { Text = label, FontFamily = new FontFamily(value) } : label;
                 rb.Checked += (_, _) => onPick(value);
                 row.Children.Add(rb);
             }

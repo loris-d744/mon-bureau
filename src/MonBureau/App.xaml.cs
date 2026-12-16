@@ -227,6 +227,14 @@ public partial class App : Application
             _desktop.TestStopEditing();
             await Task.Delay(800);
             Snap(_desktop, "1c-widgets");
+            try
+            {
+                log.AppendLine("Widget agrandi : " + _desktop.TestScale(1.5));
+                await Task.Delay(900);
+                Snap(_desktop, "1c2-widget-agrandi");
+                log.AppendLine("Widget remis : " + _desktop.TestScale(1));
+            }
+            catch (Exception ex) { log.AppendLine("Agrandissement : ERREUR " + ex); }
 
             // Onglet « Personnaliser » et un thème différent (remis comme avant juste après)
             try
@@ -237,7 +245,8 @@ public partial class App : Application
                 Snap(sw, "1d-personnaliser");
                 sw.Close();
                 var saved = Settings.Theme.Copy();
-                Services.Theme.Apply(new ThemeSettings { Accent = "#F59E3B", ColorTint = 0.5, Roundness = 0.6, DockIcon = 68, Clarity = 0.3, Darkness = 0.2 });
+                Services.Theme.Apply(new ThemeSettings { Accent = "#F59E3B", ColorTint = 0.5, Roundness = 0.6, DockIcon = 68, Clarity = 0.3, Darkness = 0.2,
+                    ClockSize = 210, ClockFont = "Bahnschrift", ClockWeight = "Bold", ClockColor = "accent", ClockFormat = "24s", ClockDate = false });
                 await Task.Delay(1200);
                 Snap(_bar, "1e-dock-theme");
                 Snap(_desktop, "1f-widgets-theme");

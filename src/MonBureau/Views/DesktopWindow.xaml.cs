@@ -47,6 +47,7 @@ public partial class DesktopWindow : Window
         Deactivated += (_, _) => { if (_expanded && _onTop) Collapse(); };
         Services.Theme.Changed += () => ShellShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
         InitWidgets();
+        InitClock();
         Lib.Changed += () => Dispatcher.BeginInvoke(Refresh);
         _ready = true;
         Refresh();
@@ -97,7 +98,7 @@ public partial class DesktopWindow : Window
     private void Tick()
     {
         var now = DateTime.Now;
-        ClockText.Text = now.ToString("HH:mm");
+        ClockText.Text = now.ToString(ClockPattern, CultureInfo.InvariantCulture);
         var date = now.ToString("dddd d MMMM", new CultureInfo("fr-FR"));
         DateText.Text = char.ToUpper(date[0]) + date[1..];
 

@@ -88,6 +88,8 @@ public partial class DesktopWindow
         host.MouseLeftButtonUp += Widget_MouseUp;
         host.ContextMenuOpening += Widget_ContextMenuOpening;
         host.ContextMenu = new ContextMenu();
+        host.Resizing += OnWidgetResizing;
+        host.Resized += OnWidgetResized;
         Canvas.SetLeft(host, w.Config.X);
         Canvas.SetTop(host, w.Config.Y);
         WidgetLayer.Children.Add(host);
@@ -124,7 +126,7 @@ public partial class DesktopWindow
     private bool IsFree(Rect r, WidgetHost? self)
     {
         if (r.Left < 0 || r.Top < 0 || r.Right > Bounds.Width || r.Bottom > Bounds.Height) return false;
-        if (Zones().Any(z => z.rect.IntersectsWith(r))) return false;
+        if ((_zoneCache ?? Zones()).Any(z => z.rect.IntersectsWith(r))) return false;
         foreach (var h in _hosts)
         {
             if (h == self) continue;
@@ -136,20 +138,30 @@ public partial class DesktopWindow
     }
 
     /// <summary>La place libre la plus proche du point voulu.</summary>
+    /// <summary>Zones réservées calculées une fois pour toute une recherche de place (sinon des milliers de fois).</summary>
+    private List<(Rect rect, string label)>? _zoneCache;
+
     private Point? FindFreeSpot(Size size, Point near, WidgetHost? self)
     {
-        Point? best = null;
-        double bestDist = double.MaxValue;
-        for (double y = 0; y + size.Height <= Bounds.Height; y += 20)
-            for (double x = 0; x + size.Width <= Bounds.Width; x += 20)
-            {
-                var r = new Rect(new Point(x, y), size);
-                double d = (Center(r) - near).LengthSquared;
-                if (d >= bestDist || !IsFree(r, self)) continue;
-                best = new Point(x, y);
-                bestDist = d;
-            }
-        return best;
+        _zoneCache = Zones();
+        try { return Search(); }
+        finally { _zoneCache = null; }
+
+        Point? Search()
+        {
+            Point? best = null;
+            double bestDist = double.MaxValue;
+            for (double y = 0; y + size.Height <= Bounds.Height; y += 20)
+                for (double x = 0; x + size.Width <= Bounds.Width; x += 20)
+                {
+                    var r = new Rect(new Point(x, y), size);
+                    double d = (Center(r) - near).LengthSquared;
+                    if (d >= bestDist || !IsFree(r, self)) continue;
+                    best = new Point(x, y);
+                    bestDist = d;
+                }
+            return best;
+        }
     }
 
     /// <summary>Endroit préféré pour un nouveau widget : sous l'heure, au centre.</summary>
@@ -246,6 +258,47 @@ public partial class DesktopWindow
         Place(h, h.Config.X, h.Config.Y, animate: true);
     }
 
+    // ------------------------------------------------------------ agrandir / réduire
+
+    private double _scaleBefore = -1;
+
+    /// <summary>On tire le coin d'un widget : il change de taille en direct, en rouge s'il chevauche quelque chose.</summary>
+    private void OnWidgetResizing(WidgetHost h, double scale)
+    {
+        if (_scaleBefore < 0) _scaleBefore = h.Config.Scale;
+        h.Config.Scale = scale;
+        h.ApplySize();
+        h.SetInvalid(!IsFree(RectOf(h, h.Config.X, h.Config.Y), h));
+    }
+
+    /// <summary>Coin relâché : la taille reste si elle tient, sinon le widget reprend la précédente.</summary>
+    private void OnWidgetResized(WidgetHost h)
+    {
+        if (_scaleBefore >= 0 && !IsFree(RectOf(h, h.Config.X, h.Config.Y), h)) { h.Config.Scale = _scaleBefore; h.ApplySize(); }
+        h.SetInvalid(false);
+        _scaleBefore = -1;
+        S.Save();
+    }
+
+    private void SetScale(WidgetHost h, double scale)
+    {
+        double old = h.Config.Scale;
+        h.Config.Scale = scale;
+        var r = RectOf(h, h.Config.X, h.Config.Y);
+        if (!IsFree(r, h))
+        {
+            if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) { h.Config.X = p.X; h.Config.Y = p.Y; }
+            else
+            {
+                h.Config.Scale = old;
+                MessageBox.Show(this, "Pas assez de place pour agrandir ce widget ici.", "MonBureau");
+                return;
+            }
+        }
+        h.ApplySize();
+        Place(h, h.Config.X, h.Config.Y, animate: true);
+    }
+
     private void Widget_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not WidgetHost h) return;
@@ -261,6 +314,14 @@ public partial class DesktopWindow
             sizeMenu.Items.Add(item);
         }
         menu.Items.Add(sizeMenu);
+        var zoomMenu = new MenuItem { Header = "Agrandissement" };
+        foreach (var pct in new[] { 75, 100, 125, 150, 175, 200 })
+        {
+            var item = new MenuItem { Header = pct + " %", IsCheckable = true, IsChecked = Math.Abs(h.Scale * 100 - pct) < 2.5 };
+            item.Click += (_, _) => SetScale(h, pct / 100.0);
+            zoomMenu.Items.Add(item);
+        }
+        menu.Items.Add(zoomMenu);
         foreach (var extra in h.Widget.MenuItems()) menu.Items.Add(extra);
         menu.Items.Add(new Separator());
         var arrange = new MenuItem { Header = _editing ? "Terminer la disposition" : "Disposer les widgets" };
@@ -479,6 +540,15 @@ public partial class DesktopWindow
     }
 
     internal void TestStopEditing() => StopEditing();
+
+    internal string TestScale(double scale)
+    {
+        var h = _hosts.FirstOrDefault();
+        if (h == null) return "aucun widget";
+        double old = h.Scale;
+        SetScale(h, scale);
+        return $"{h.Config.Type} {old:0.##} → {h.Scale:0.##}, {h.PixelSize.Width:0}×{h.PixelSize.Height:0}";
+    }
 
     internal void TestRemoveWidgets(IEnumerable<string> ids)
     {

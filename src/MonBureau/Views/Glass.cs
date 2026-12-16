@@ -52,6 +52,26 @@ public class Glass : Grid
             if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); }
     }
 
+    /// <summary>
+    /// Ombre d'un verre flottant : on ne garde que ce qui dépasse autour du verre. Pleine, elle se verrait
+    /// à travers (le verre flottant laisse voir ce qui est derrière lui).
+    /// </summary>
+    public static void HollowShadow(System.Windows.Controls.Border shadow)
+    {
+        void Cut()
+        {
+            double w = shadow.ActualWidth, h = shadow.ActualHeight, r = shadow.CornerRadius.TopLeft;
+            if (w <= 0 || h <= 0) return;
+            shadow.Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
+                new RectangleGeometry(new Rect(-120, -120, w + 240, h + 240)),
+                new RectangleGeometry(new Rect(0, 0, w, h), r, r));
+        }
+        shadow.SizeChanged += (_, _) => Cut();
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Border.CornerRadiusProperty, typeof(System.Windows.Controls.Border))
+            .AddValueChanged(shadow, (_, _) => Cut());
+        Cut();
+    }
+
     /// <summary>Facteur d'arrondi choisi (1 = normal), pour les éléments qui accompagnent le verre (ombres…).</summary>
     public static double Roundness => _roundness;
 
@@ -98,6 +118,8 @@ public class Glass : Grid
         UpdateShape();
         SizeChanged += (_, _) => { UpdateShape(); UpdateBackdrop(); };
         LayoutUpdated += (_, _) => UpdateBackdrop();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _real?.Hide(); else UpdateBackdrop(); };
+        Unloaded += (_, _) => { _real?.Dispose(); _real = null; _lastView = default; };
     }
 
     /// <summary>Le contenu posé sur le verre.</summary>
@@ -137,11 +159,67 @@ public class Glass : Grid
     }
 
     private Rect _lastView;
+    private BlurBehind? _real;
+
+    /// <summary>
+    /// Verre posé dans une autre fenêtre que le bureau (dock, petits docks, volets) : il passe au-dessus
+    /// des applis, donc c'est Windows qui floute ce qu'il y a vraiment derrière lui.
+    /// </summary>
+    private bool Floating => Backdrop == null || !SameWindow();
+
+    /// <summary>Recale le flou de Windows sous chaque verre flottant (après un déplacement, une animation…).</summary>
+    public static void SyncFloating(bool restack = false)
+    {
+        foreach (var w in All)
+            if (w.TryGetTarget(out var g) && g._real != null) g.SyncReal(restack);
+    }
+
+    private static int _followUntil;
+
+    /// <summary>Suit les verres flottants image par image pendant une animation (le dock qui sort ou rentre).</summary>
+    public static void Follow(int milliseconds)
+    {
+        bool running = _followUntil > Environment.TickCount;
+        _followUntil = Math.Max(_followUntil, Environment.TickCount + milliseconds);
+        if (!running) CompositionTarget.Rendering += OnFollow;
+    }
+
+    private static void OnFollow(object? s, EventArgs e)
+    {
+        SyncFloating();
+        if (Environment.TickCount > _followUntil) { CompositionTarget.Rendering -= OnFollow; SyncFloating(); }
+    }
+
+    private void SyncReal(bool restack = false)
+    {
+        if (_real == null) return;
+        if (!IsVisible || ActualWidth <= 0 || PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource src) { _real.Hide(); return; }
+        Point p, q;
+        try { (p, q) = (PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight))); }
+        catch { _real.Hide(); return; }
+        double scale = Math.Abs(q.X - p.X) / ActualWidth;
+        int radius = (int)Math.Round(CornerRadius * _roundness * scale);
+        _real.Place(src.Handle, (int)Math.Round(Math.Min(p.X, q.X)), (int)Math.Round(Math.Min(p.Y, q.Y)),
+            (int)Math.Round(Math.Abs(q.X - p.X)), (int)Math.Round(Math.Abs(q.Y - p.Y)), radius, restack);
+    }
 
     /// <summary>Recadre le fond flouté sur la portion d'écran située derrière le verre.</summary>
     private void UpdateBackdrop()
     {
-        if (Backdrop == null || ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null || PresentationSource.FromVisual(Backdrop) == null) return;
+        if (ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null) return;
+        if (Floating)
+        {
+            if (_real == null)
+            {
+                _real = new BlurBehind();
+                _back.Visibility = Visibility.Collapsed; // plus besoin de l'image du bureau floutée
+                _back.Effect = null;
+                _brush.Visual = null;
+            }
+            SyncReal();
+            return;
+        }
+        if (Backdrop == null || PresentationSource.FromVisual(Backdrop) == null) return;
         Point p, q;
         try
         {

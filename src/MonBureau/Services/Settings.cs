@@ -24,6 +24,8 @@ public sealed class WidgetConfig
     public string Size { get; set; } = "m";
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>Agrandissement choisi en tirant le coin du widget (1 = taille normale).</summary>
+    public double Scale { get; set; } = 1;
     /// <summary>Réglages propres au widget (ville de la météo, texte de la note…).</summary>
     public Dictionary<string, string> Data { get; set; } = new();
 }
@@ -163,6 +165,18 @@ public sealed class ThemeSettings
     public double Magnify { get; set; } = 1.18;
     /// <summary>Le dock se cache et sort quand la souris touche le bas de l'écran (comme sur Mac).</summary>
     public bool AutoHideDock { get; set; } = true;
+
+    // --- Horloge de l'écran d'accueil ---
+    /// <summary>Taille des chiffres, en pixels.</summary>
+    public double ClockSize { get; set; } = 150;
+    public string ClockFont { get; set; } = "Segoe UI";
+    /// <summary>Thin, Light, Normal ou Bold.</summary>
+    public string ClockWeight { get; set; } = "Light";
+    /// <summary>« #RRGGBB », ou « accent » pour la couleur du thème.</summary>
+    public string ClockColor { get; set; } = "#FFFFFF";
+    /// <summary>« 24 » (14:05), « 24s » (14:05:32) ou « 12 » (2:05 PM).</summary>
+    public string ClockFormat { get; set; } = "24";
+    public bool ClockDate { get; set; } = true;
 
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

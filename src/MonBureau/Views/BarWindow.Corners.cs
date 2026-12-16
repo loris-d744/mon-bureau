@@ -57,8 +57,8 @@ public partial class BarWindow
         var chevron = CornerButton(GlyphText("", 17), "Afficher les icônes cachées");
         chevron.Click += (_, _) => ToggleFlyout("tray", () =>
         {
-            var tray = new TrayWidget(new WidgetConfig { Type = "tray", Size = "m" });
-            return (WidgetBody(tray, 388, 184), tray.Dispose);
+            var tray = new TrayWidget(new WidgetConfig { Type = "tray", Size = "m" }) { Compact = true };
+            return (WidgetBody(tray, double.NaN, double.NaN, 16), tray.Dispose);
         });
 
         _langText = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -66,8 +66,10 @@ public partial class BarWindow
         _langButton.Click += (_, _) => ToggleFlyout("lang", () => (LanguageBody(), null));
 
         _netGlyph = GlyphText("", 20);
-        _netButton = CornerButton(_netGlyph, "Réseau");
-        _netButton.Click += (_, _) => ToggleFlyout("net", () => (WidgetBody(_network!, 388, 184), null));
+        _netButton = CornerButton(_netGlyph, "Réseau et réglages rapides");
+        // Comme les réglages rapides de Windows (Windows + A) : connexion, tuiles et volume
+        _netButton.Click += (_, _) => ToggleFlyout("net", () => (QuickSettings.Build(_network!, _sound!,
+            () => { if (_flyout != null) _flyout.IsOpen = false; }, w => WidgetBody(w, double.NaN, double.NaN, 0)), null));
 
         _soundGlyph = GlyphText("", 20);
         _soundButton = CornerButton(_soundGlyph, "Son");
@@ -156,6 +158,8 @@ public partial class BarWindow
         }
         // La corbeille : pas besoin de la regarder deux fois par seconde
         if (_cornerTick++ % 4 == 0) UpdateBin();
+        // Le flou de Windows reste juste sous le dock (une fenêtre a pu se glisser entre les deux)
+        if (_cornerTick % 4 == 1) Glass.SyncFloating(restack: true);
     }
 
     // ------------------------------------------------------------ petits boutons
@@ -217,8 +221,8 @@ public partial class BarWindow
         };
         const double pad = 30; // place pour l'ombre autour du verre
         var frame = new Grid { Margin = new Thickness(pad), Children = { shadow, glass } };
+        Glass.HollowShadow(shadow);
         frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double fw = frame.DesiredSize.Width;
 
         var dock = kind is "power" ? LeftDock : RightDock;
         var p = new Popup
@@ -227,13 +231,18 @@ public partial class BarWindow
             // Position calculée à l'écran : le petit dock est réduit, un décalage relatif serait réduit avec lui
             Placement = PlacementMode.Absolute, Child = frame,
         };
-        // Aligné sur le bord extérieur du petit dock, 14 px au-dessus
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var tl = dock.PointToScreen(new Point(0, 0));
-        var br = dock.PointToScreen(new Point(dock.ActualWidth, dock.ActualHeight));
-        double left = tl.X / dpi.DpiScaleX, right = br.X / dpi.DpiScaleX, top = tl.Y / dpi.DpiScaleY;
-        p.HorizontalOffset = (dock == RightDock ? right - fw + 2 * pad : left);
-        p.VerticalOffset = top - frame.DesiredSize.Height + 2 * pad - 14;
+        // Aligné sur le bord extérieur du petit dock, 14 px au-dessus (recalculé si le contenu change de taille)
+        void Position()
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var tl = dock.PointToScreen(new Point(0, 0));
+            var br = dock.PointToScreen(new Point(dock.ActualWidth, dock.ActualHeight));
+            double left = tl.X / dpi.DpiScaleX, right = br.X / dpi.DpiScaleX, top = tl.Y / dpi.DpiScaleY;
+            p.HorizontalOffset = dock == RightDock ? right - frame.DesiredSize.Width + 2 * pad : left;
+            p.VerticalOffset = top - frame.DesiredSize.Height + 2 * pad - 14;
+        }
+        Position();
+        frame.SizeChanged += (_, _) => Position();
         p.Closed += (_, _) =>
         {
             _closedKind = kind;
@@ -248,9 +257,10 @@ public partial class BarWindow
     }
 
     /// <summary>Le contenu d'un widget (son, réseau, icônes cachées) dans un volet, tenu à jour.</summary>
-    private static FrameworkElement WidgetBody(Widget w, double width, double height)
+    private static FrameworkElement WidgetBody(Widget w, double width, double height, double padding = 20)
     {
-        var box = new Border { Width = width, Height = height, Padding = new Thickness(20) };
+        // Largeur ou hauteur « NaN » : le volet prend la taille de son contenu
+        var box = new Border { Width = width, Height = height, Padding = new Thickness(padding) };
         void Fill() { try { box.Child = w.Build(); } catch (Exception ex) { App.Log(ex); } }
         Fill();
         Action refill = Fill;

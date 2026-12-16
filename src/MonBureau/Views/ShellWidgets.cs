@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Windows;
@@ -48,6 +48,9 @@ internal static class ShellUi
 /// <summary>Volume et sourdine de la sortie audio, comme le volet du son de Windows.</summary>
 public sealed class SoundWidget : Widget
 {
+    /// <summary>Une seule ligne (sourdine, curseur, pourcentage) : dans les réglages rapides.</summary>
+    public bool Compact { get; set; }
+
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private float _volume;
     private bool _muted, _available;
@@ -124,6 +127,23 @@ public sealed class SoundWidget : Widget
         _track.MouseLeftButtonUp += (s, e) => { _dragging = false; _track.ReleaseMouseCapture(); e.Handled = true; };
         _track.MouseWheel += (s, e) => { _volume = Math.Clamp(_volume + (e.Delta > 0 ? 0.02f : -0.02f), 0, 1); _muted = false; CoreAudio.SetVolume(_volume); Show(); e.Handled = true; };
 
+        if (Compact)
+        {
+            _pct.FontSize = 14;
+            _pct.FontWeight = FontWeights.SemiBold;
+            _pct.Width = 52;
+            _pct.TextAlignment = TextAlignment.Right;
+            var line = new DockPanel();
+            line.Children.Add(ShellUi.Docked(mute, Dock.Left));
+            line.Children.Add(ShellUi.Docked(_pct, Dock.Right));
+            _track.Margin = new Thickness(12, 0, 4, 0);
+            _track.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(_track);
+            line.ToolTip = _device;
+            Show();
+            return line;
+        }
+
         FrameworkElement root;
         if (Size == "s")
         {
@@ -176,6 +196,9 @@ public sealed class SoundWidget : Widget
 /// <summary>La connexion en cours (Wi-Fi ou câble), l'accès à Internet et le débit en direct.</summary>
 public sealed class NetworkWidget : Widget
 {
+    /// <summary>false : sans les boutons du bas (dans les réglages rapides, qui ont les leurs).</summary>
+    public bool ShowButtons { get; set; } = true;
+
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string _name = "…", _status = "", _glyph = "";
     private bool _online;
@@ -184,7 +207,6 @@ public sealed class NetworkWidget : Widget
     public string StateGlyph => _glyph;
     public bool Online => _online;
     public string Summary => $"{_name} — {_status}";
-    private long _rx, _tx;
     private double _down, _up;
     private int _tick;
     private TextBlock? _downText, _upText;
@@ -229,8 +251,14 @@ public sealed class NetworkWidget : Widget
         if (changed) Invalidate();
     }
 
+    // Mesure partagée entre le widget du bureau et le petit dock : les cartes réseau ne sont lues qu'une fois par seconde
+    private static long _sharedRx, _sharedTx, _sharedAt;
+    private static double _sharedDown, _sharedUp;
+
     private void SampleSpeed()
     {
+        long now = Environment.TickCount64;
+        if (_sharedAt != 0 && now - _sharedAt < 800) { (_down, _up) = (_sharedDown, _sharedUp); return; }
         long rx = 0, tx = 0;
         try
         {
@@ -243,8 +271,14 @@ public sealed class NetworkWidget : Widget
             }
         }
         catch { return; }
-        if (_rx != 0) { _down = Math.Max(0, rx - _rx); _up = Math.Max(0, tx - _tx); }
-        (_rx, _tx) = (rx, tx);
+        if (_sharedAt != 0)
+        {
+            double seconds = Math.Max(0.5, (now - _sharedAt) / 1000.0);
+            _sharedDown = Math.Max(0, rx - _sharedRx) / seconds;
+            _sharedUp = Math.Max(0, tx - _sharedTx) / seconds;
+        }
+        (_sharedRx, _sharedTx, _sharedAt) = (rx, tx, now);
+        (_down, _up) = (_sharedDown, _sharedUp);
     }
 
     private static string Speed(double bytesPerSec) => bytesPerSec switch
@@ -289,6 +323,7 @@ public sealed class NetworkWidget : Widget
         head.Children.Add(ShellUi.Docked(icon, Dock.Left));
         head.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Children = { Text(_name, 15, FontWeights.SemiBold), Text(_status, 13, brush: Dim) } });
         var rates = new StackPanel { Orientation = Orientation.Horizontal, Children = { Rate("", _downText), Rate("", _upText) } };
+        if (!ShowButtons) return new StackPanel { Children = { head, new Border { Height = 10 }, rates } };
         var buttons = new WrapPanel
         {
             Children =
@@ -309,6 +344,9 @@ public sealed class NetworkWidget : Widget
 /// <summary>Les icônes de la zone de notification (Steam, Discord, iCUE…), avec leurs vrais menus.</summary>
 public sealed class TrayWidget : Widget
 {
+    /// <summary>Dans le volet du petit dock : la grille prend juste la place des icônes (pas de vide).</summary>
+    public bool Compact { get; init; }
+
     public TrayWidget(WidgetConfig c) : base(c) => App.Current.Tray.Icons.CollectionChanged += OnIcons;
 
     private void OnIcons(object? s, NotifyCollectionChangedEventArgs e) => Invalidate();
@@ -319,8 +357,15 @@ public sealed class TrayWidget : Widget
         if (tray.Icons.Count == 0)
             return (FrameworkElement)Placeholder("", tray.Started ? "Aucune icône cachée" : "Zone de notification indisponible");
 
+        var icons = tray.Icons.ToList();
         var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        foreach (var icon in tray.Icons.ToList())
+        if (Compact)
+        {
+            // Au plus 6 par ligne, et des lignes aussi pleines que possible (8 icônes : 2 lignes de 4)
+            int rows = (icons.Count + 5) / 6, cols = (icons.Count + rows - 1) / rows;
+            wrap.Width = cols * 44;
+        }
+        foreach (var icon in icons)
         {
             var cell = new Border
             {
@@ -346,7 +391,7 @@ public sealed class TrayWidget : Widget
         title.Margin = new Thickness(4, 0, 0, 6);
         var panel = new DockPanel();
         panel.Children.Add(ShellUi.Docked(title, Dock.Top));
-        panel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap });
+        panel.Children.Add(Compact ? wrap : new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap });
         return panel;
     }
 
