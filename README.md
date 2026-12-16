@@ -92,6 +92,9 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 - **Personnaliser** : couleur du thème, transparence et flou du verre, arrondi des coins,
   applis et taille des icônes du dock, grossissement au survol, masquage du dock.
 - Fond d'écran de Windows ou une image à toi.
+- **S'adapte tout seul à l'écran**, sans réglage : ultra-large, 16:9, 16:10, 5:4, portable en 125 % ou 150 %…
+  Sur un petit écran, l'heure, le menu de jeux et le dock se réduisent ; les widgets gardent une disposition
+  pour chaque écran (en revenant sur un écran, ils reprennent exactement leur place).
 
 <br clear="right">
 
@@ -106,8 +109,6 @@ réglages rapides et son sont complets.
 ### Limites connues
 
 - **Un seul écran** : MonBureau s'affiche sur l'écran principal ; les autres écrans gardent le bureau Windows.
-- **Testé surtout en 3440×1440 à 100 %** : les autres résolutions et mises à l'échelle (125 %, 150 %…) devraient
-  marcher mais ont été moins essayées.
 - **Interface en français uniquement.**
 - **Pas encore signé** : d'où l'avertissement de Windows à la première installation.
 - **Mode avion** : la tuile coupe le Wi-Fi et le Bluetooth plutôt que d'activer le mode avion officiel de Windows.

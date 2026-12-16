@@ -77,6 +77,7 @@ public partial class DesktopWindow
         double h = Math.Max(420, dock.Bottom - top);
         PanelContent.Width = w;
         PanelContent.Height = h;
+        FitHeader();
         PanelContent.Visibility = Visibility.Visible;
         PanelContent.IsHitTestVisible = true;
         Fade(PanelContent, 1, 260, delay: 140);
@@ -101,6 +102,31 @@ public partial class DesktopWindow
         SetShellSize(w, h, animate: true, expanding: true);
         Refresh();
         if (focusSearch) Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { SearchBox.Focus(); SearchBox.CaretIndex = SearchBox.Text.Length; });
+    }
+
+    /// <summary>Écran étroit : le tri et les filtres passent sous les onglets plutôt que de les chevaucher.</summary>
+    private void FitHeader()
+    {
+        double room = PanelContent.Width - 56;
+        if (double.IsNaN(room)) return;
+        var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        TabsBox.Measure(inf);
+        foreach (var c in new FrameworkElement[] { AppControls, GameControls })
+        {
+            // Largeur sur une seule ligne : la somme de ses éléments (mesurés un par un, même si la barre est masquée)
+            double line = 0;
+            foreach (var child in ((Panel)c).Children.OfType<FrameworkElement>())
+            {
+                child.Measure(inf);
+                line += child.DesiredSize.Width; // marges comprises
+            }
+            bool below = TabsBox.DesiredSize.Width + line + 24 > room;
+            Grid.SetRow(c, below ? 1 : 0);
+            Grid.SetColumn(c, below ? 0 : 1);
+            Grid.SetColumnSpan(c, below ? 2 : 1);
+            c.HorizontalAlignment = below ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            c.Margin = new Thickness(0, below ? 10 : 0, 0, 0);
+        }
     }
 
     public void Collapse()

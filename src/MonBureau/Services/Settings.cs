@@ -24,6 +24,10 @@ public sealed class WidgetConfig
     public string Size { get; set; } = "m";
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>Taille de l'écran (zone des widgets) où X et Y ont été choisis, ex. « 3392x1344 ».</summary>
+    public string? Screen { get; set; }
+    /// <summary>Place du widget pour chaque taille d'écran déjà vue : revenir sur un écran retrouve sa disposition.</summary>
+    public Dictionary<string, double[]> Places { get; set; } = new();
     /// <summary>Agrandissement choisi en tirant le coin du widget (1 = taille normale).</summary>
     public double Scale { get; set; } = 1;
     /// <summary>Réglages propres au widget (ville de la météo, texte de la note…).</summary>

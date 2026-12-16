@@ -211,10 +211,20 @@ public class Glass : Grid
         if (Environment.TickCount > _followUntil) { CompositionTarget.Rendering -= OnFollow; SyncFloating(); }
     }
 
+    private bool _suspended;
+
+    /// <summary>Verre effacé pour un moment (le dock pendant que le panneau est déplié) : le flou de Windows dessous aussi.</summary>
+    public bool Suspended
+    {
+        get => _suspended;
+        set { _suspended = value; if (value) _real?.Hide(); else SyncReal(restack: true); }
+    }
+
     private void SyncReal(bool restack = false)
     {
         if (_real == null) return;
         if (Solid) { _real.Hide(); return; }
+        if (_suspended) { _real.Hide(); return; }
         if (!IsVisible || ActualWidth <= 0 || PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource src) { _real.Hide(); return; }
         Point p, q;
         try { (p, q) = (PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight))); }

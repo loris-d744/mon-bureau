@@ -61,10 +61,73 @@ public partial class DesktopWindow
         RecheckWidgets();
     }
 
+    // ------------------------------------------------------------ une disposition par taille d'écran
+
+    /// <summary>La taille de la zone des widgets, qui identifie l'écran (résolution et mise à l'échelle).</summary>
+    private string ScreenKey => $"{Math.Round(Bounds.Width)}x{Math.Round(Bounds.Height)}";
+
+    /// <summary>Retient la place actuelle du widget pour cet écran.</summary>
+    private void Remember(WidgetConfig c)
+    {
+        if (WidgetLayer.ActualWidth <= 0) return;
+        c.Screen = ScreenKey;
+        c.Places[ScreenKey] = new[] { c.X, c.Y };
+    }
+
+    /// <summary>
+    /// Met chaque widget à sa place pour l'écran actuel : celle qu'il avait déjà sur cet écran,
+    /// sinon sa place sur l'écran précédent ramenée à celui-ci (même écart au centre en proportion,
+    /// même hauteur relative). La disposition des autres écrans est gardée telle quelle.
+    /// </summary>
+    private void AdaptToScreen()
+    {
+        if (WidgetLayer.ActualWidth <= 0) return;
+        string key = ScreenKey;
+        foreach (var h in _hosts)
+        {
+            var c = h.Config;
+            if (c.Places.TryGetValue(key, out var p) && p.Length == 2) { c.X = p[0]; c.Y = p[1]; }
+            else if (BestSource(c, key) is (string from, double[] src) && TryParse(from, out double w0, out double h0))
+            {
+                c.X = src[0];
+                c.Y = src[1];
+                double w1 = Bounds.Width, h1 = Bounds.Height, sz = h.PixelSize.Width, sh = h.PixelSize.Height;
+                double k = Math.Min(w1, h1 * 16 / 9) / Math.Max(1, Math.Min(w0, h0 * 16 / 9));
+                double cx = w1 / 2 + (c.X + sz / 2 - w0 / 2) * k, cy = (c.Y + sh / 2) * h1 / Math.Max(1, h0);
+                c.X = Math.Round(cx - sz / 2);
+                c.Y = Math.Round(cy - sh / 2);
+            }
+            h.BeginAnimation(Canvas.LeftProperty, null);
+            h.BeginAnimation(Canvas.TopProperty, null);
+            Canvas.SetLeft(h, c.X);
+            Canvas.SetTop(h, c.Y);
+        }
+
+        // On part de la disposition du plus grand écran déjà vu : la plus proche de ce que l'utilisateur a composé
+        // (une disposition déjà tassée pour un petit écran se déplierait mal)
+        static (string, double[])? BestSource(WidgetConfig c, string key)
+        {
+            (string, double[])? best = null;
+            double area = -1;
+            foreach (var (k, p) in c.Places)
+                if (k != key && p.Length == 2 && TryParse(k, out double w, out double hh) && w * hh > area) { area = w * hh; best = (k, p); }
+            if (best == null && c.Screen != null && c.Screen != key) best = (c.Screen, new[] { c.X, c.Y });
+            return best;
+        }
+
+        static bool TryParse(string s, out double w, out double hh)
+        {
+            w = hh = 0;
+            var parts = s.Split('x');
+            return parts.Length == 2 && double.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out w) && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out hh);
+        }
+    }
+
     /// <summary>Une position devenue invalide (écran différent, dock plus haut, heure plus grande…) : on cherche une place libre.</summary>
     private void RecheckWidgets()
     {
         if (WidgetLayer.ActualWidth <= 0) return;
+        AdaptToScreen();
         bool moved = false;
         foreach (var h in _hosts)
         {
@@ -76,6 +139,7 @@ public partial class DesktopWindow
             else if (FindFreeSpot(h.PixelSize, Center(r), h) is Point p) Place(h, p.X, p.Y, save: false);
             moved = true;
         }
+        foreach (var h in _hosts) Remember(h.Config);
         if (moved || _hosts.Count > 0) S.Save();
     }
 
@@ -112,12 +176,20 @@ public partial class DesktopWindow
     /// <summary>Les éléments du bureau que les widgets ne doivent jamais recouvrir.</summary>
     private List<(Rect rect, string label)> Zones()
     {
-        // Le dock est dans sa propre fenêtre, sous la couche des widgets : rien à réserver ici.
-        return new()
+        var zones = new List<(Rect rect, string label)>
         {
             (BoundsOf(ClockPanel, 20), "Heure"),
             (BoundsOf(TopButtons, 14), ""),
         };
+        // Le dock et les petits docks, au-dessus des widgets : on ne pose rien dessous
+        if (App.Current.Bar is BarWindow bar && WidgetLayer.IsLoaded)
+            foreach (var r in bar.ReservedScreenRects())
+            {
+                var z = new Rect(WidgetLayer.PointFromScreen(r.TopLeft), WidgetLayer.PointFromScreen(r.BottomRight));
+                z.Inflate(10, 10);
+                zones.Add((z, ""));
+            }
+        return zones;
     }
 
     private static Rect RectOf(WidgetHost h, double x, double y) => new(new Point(x, y), h.PixelSize);
@@ -175,6 +247,7 @@ public partial class DesktopWindow
     {
         h.Config.X = x;
         h.Config.Y = y;
+        Remember(h.Config);
         if (animate)
         {
             var ease = new SpringEase { Damping = 7.5, Frequency = 12 };

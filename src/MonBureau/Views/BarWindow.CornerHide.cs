@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using static MonBureau.Native.NativeMethods;
 
@@ -85,5 +86,24 @@ public partial class BarWindow
             return true;
         }, IntPtr.Zero);
         return found;
+    }
+}
+
+public partial class BarWindow
+{
+    /// <summary>
+    /// Les places du dock (sorti, avec de la marge pour deux applis de plus) et des petits docks, en pixels :
+    /// les widgets ne s'y posent pas, sinon le dock les recouvrirait sur un petit écran.
+    /// </summary>
+    public IEnumerable<Rect> ReservedScreenRects()
+    {
+        if (!IsLoaded || Shell.ActualWidth <= 0) yield break;
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var dock = DockScreenRect();
+        dock.Offset(0, -_slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        dock.Inflate(DockSlot * _fit * dpi, 0);
+        yield return dock;
+        foreach (var d in new FrameworkElement[] { LeftDock, RightDock })
+            if (d.ActualWidth > 0) yield return ScreenRect(d);
     }
 }

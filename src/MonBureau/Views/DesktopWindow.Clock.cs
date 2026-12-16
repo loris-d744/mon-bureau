@@ -37,7 +37,8 @@ public partial class DesktopWindow
     private void ApplyClock()
     {
         var t = Theme.Current;
-        double size = Math.Clamp(t.ClockSize, 50, 300), k = size / 150;
+        // La taille choisie est celle d'un grand écran : sur un petit écran, l'heure se réduit d'elle-même
+        double size = Math.Clamp(t.ClockSize, 50, 300) * SafeArea.Fit, k = size / 150;
         var font = new FontFamily(t.ClockFont + ", Segoe UI");
         ClockText.FontSize = size;
         ClockText.FontFamily = font;

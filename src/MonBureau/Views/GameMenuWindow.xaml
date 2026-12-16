@@ -81,7 +81,8 @@
             </Rectangle.Fill>
         </Rectangle>
 
-        <Grid Margin="0,34,0,26">
+        <!-- Le contenu : réduit d'un bloc sur les petits écrans (voir SafeArea.Fit) -->
+        <Grid x:Name="MenuContent" Margin="0,34,0,26">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>

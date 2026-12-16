@@ -63,7 +63,10 @@ public partial class GameMenuWindow : Window
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
         Height = SystemParameters.PrimaryScreenHeight;
-        _left = Math.Max(64, SafeArea.Side(48));
+        // Petit écran : tout le contenu est réduit d'un bloc (mêmes proportions que sur un grand écran)
+        double fit = SafeArea.Fit;
+        MenuContent.LayoutTransform = fit < 1 ? new ScaleTransform(fit, fit) : null;
+        _left = Math.Max(64, SafeArea.Side(48)) / fit;
         TopBar.Margin = new Thickness(_left, 0, _left, 0);
         InfoPanel.Margin = new Thickness(_left, 10, 0, 10);
         Hints.Margin = new Thickness(0, 12, _left, 0);

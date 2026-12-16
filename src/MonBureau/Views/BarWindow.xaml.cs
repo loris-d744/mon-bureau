@@ -56,6 +56,8 @@ public partial class BarWindow : Window
         InitAutoHide();
         ApplyTheme();
         Theme.Changed += ApplyTheme;
+        // Nouvelle résolution ou nouvelle mise à l'échelle : le dock et les petits docks se replacent
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (_hwnd != IntPtr.Zero) SetAppBarPos(); ApplyTheme(); });
         // La liste des applis vient d'arriver (ou a changé) : on reconnaît à nouveau chaque fenêtre
         Lib.Changed += () => Dispatcher.BeginInvoke(() => { _windowInfo.Clear(); RefreshDock(); });
         _timer.Tick += (_, _) => RefreshDock();
@@ -258,12 +260,28 @@ public partial class BarWindow : Window
     {
         int running = _running.Count(r => !_removing.Contains(r));
         double w = 24 + _pinned.Count * DockSlot + (running > 0 ? 17 + running * DockSlot : 0) + 17 + DockSlot;
-        return ActualWidth > 0 ? Math.Min(w, ActualWidth - 2 * CornerReserve - 16) : w;
+        return w;
+    }
+
+    private double _fit = 1;
+
+    /// <summary>
+    /// Beaucoup d'applis ouvertes sur un écran étroit : plutôt que de passer sous les petits docks,
+    /// le dock se réduit d'un bloc (icônes plus petites) pour tenir dans la place libre.
+    /// </summary>
+    private void FitShell(double w)
+    {
+        double room = ActualWidth > 0 ? ActualWidth - 2 * CornerReserve - 16 : double.MaxValue;
+        double fit = w > room ? Math.Max(0.45, room / w) : 1;
+        if (Math.Abs(fit - _fit) < 0.01) return;
+        _fit = fit;
+        Shell.LayoutTransform = fit < 1 ? new ScaleTransform(fit, fit) : null;
     }
 
     private void ResizeShell()
     {
         double w = TargetWidth();
+        FitShell(w);
         if (Math.Abs(w - _targetWidth) < 0.5) return;
         _targetWidth = w;
         if (!_ready) { Shell.Width = w; return; }
@@ -427,6 +445,7 @@ public partial class BarWindow : Window
     /// <summary>Le dock s'efface pendant que le bureau le déplie en panneau, puis revient.</summary>
     public void SetDockVisible(bool visible, int ms = 140)
     {
+        ShellGlass.Suspended = !visible;
         Shell.IsHitTestVisible = visible;
         Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(visible ? 1 : 0, TimeSpan.FromMilliseconds(ms)));
     }

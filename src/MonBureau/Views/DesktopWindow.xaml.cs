@@ -30,6 +30,8 @@ public partial class DesktopWindow : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += (_, _) => FitToWorkArea();
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea)) FitToWorkArea(); };
+        // Nouvelle résolution ou nouvelle mise à l'échelle : le bureau, l'heure et les widgets s'adaptent
+        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { FitToWorkArea(); ApplyClock(); });
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
             if (e.Category == UserPreferenceCategory.Desktop) Dispatcher.BeginInvoke(LoadWallpaper);

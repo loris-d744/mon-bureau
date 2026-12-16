@@ -236,12 +236,17 @@
                                 </Button>
                             </Grid>
 
-                            <Grid DockPanel.Dock="Top" Margin="26,0,30,16">
+                            <!-- Onglets à gauche, tri et filtres à droite ; sur un écran étroit, tri et filtres passent dessous (voir FitHeader) -->
+                            <Grid x:Name="HeaderRow" DockPanel.Dock="Top" Margin="26,0,30,16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Background="#33000000" CornerRadius="24" Padding="4" VerticalAlignment="Center">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border x:Name="TabsBox" Background="#33000000" CornerRadius="24" Padding="4" VerticalAlignment="Center" HorizontalAlignment="Left">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton x:Name="TabApps" Style="{StaticResource Segment}" GroupName="tab" Content="Mes applis" Checked="Tab_Checked"/>
                                         <RadioButton x:Name="TabGames" Style="{StaticResource Segment}" GroupName="tab" Content="Jeux" Checked="Tab_Checked"/>
@@ -249,14 +254,14 @@
                                     </StackPanel>
                                 </Border>
 
-                                <StackPanel x:Name="AppControls" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <WrapPanel x:Name="AppControls" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <TextBlock Text="Trier :" Foreground="{StaticResource TextDim}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="name" Content="Nom" Checked="AppSort_Checked"/>
                                     <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="recent" Content="Récent" Checked="AppSort_Checked"/>
                                     <RadioButton Style="{StaticResource Chip}" GroupName="appsort" Tag="used" Content="Plus utilisé" Checked="AppSort_Checked"/>
-                                </StackPanel>
+                                </WrapPanel>
 
-                                <StackPanel x:Name="GameControls" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                                <WrapPanel x:Name="GameControls" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
                                     <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="all" Content="Tous" Checked="GameFilter_Checked"/>
                                     <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="installed" Content="Installés" Checked="GameFilter_Checked"/>
                                     <RadioButton Style="{StaticResource Chip}" GroupName="gamefilter" Tag="unofficial" Content="Moddés &amp; non officiels" Checked="GameFilter_Checked"/>
@@ -269,7 +274,7 @@
                                     <Button Style="{StaticResource GlassButton}" Padding="16,8" Margin="8,0,0,0" Click="AddGame_Click">
                                         <TextBlock Text="+ Ajouter un jeu" FontSize="15"/>
                                     </Button>
-                                </StackPanel>
+                                </WrapPanel>
                             </Grid>
 
                             <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="13" Foreground="{StaticResource TextDim}"
