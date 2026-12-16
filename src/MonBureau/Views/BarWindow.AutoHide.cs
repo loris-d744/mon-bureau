@@ -9,9 +9,8 @@ using static MonBureau.Native.NativeMethods;
 namespace MonBureau.Views;
 
 /// <summary>
-/// Dock masqué automatiquement, comme sur Mac : les fenêtres prennent tout l'écran,
-/// le dock (et les deux petits docks) descendent hors de l'écran et remontent
-/// quand la souris touche le bas de l'écran.
+/// Dock masqué automatiquement, comme sur Mac : quand une appli prend tout l'écran ou qu'une fenêtre
+/// passe dessous, le dock descend hors de l'écran et remonte quand la souris touche le bas de l'écran.
 /// </summary>
 public partial class BarWindow
 {
@@ -30,7 +29,8 @@ public partial class BarWindow
 
     private void InitAutoHide()
     {
-        Root.RenderTransform = _slide;
+        // Seul le grand dock glisse : les petits docks partent et reviennent chacun de leur côté (BarWindow.CornerHide)
+        Shell.RenderTransform = _slide;
         _edgeTimer.Tick += (_, _) => WatchEdge();
         _edgeTimer.Start();
         // Au démarrage le dock reste un instant visible, puis se range
@@ -77,12 +77,24 @@ public partial class BarWindow
     /// <summary>Hauteur à faire disparaître : le dock, sa marge et son ombre.</summary>
     private double HiddenOffset => DockHeight + DockBottom + 30;
 
+    /// <summary>Une fenêtre d'appli touche la place du dock (là où il est quand il est sorti).</summary>
+    private bool DockOverlapped()
+    {
+        if (Shell.ActualWidth <= 0 || !IsLoaded) return false;
+        Rect r;
+        try { r = DockScreenRect(); }
+        catch { return false; }
+        // Rangé, le dock est descendu : on regarde sa place une fois remonté
+        r.Offset(0, -_slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        return WindowUnder(r);
+    }
+
     private void WatchEdge()
     {
         if (TestFreeze) return;
         long now = Environment.TickCount64;
-        // Le dock ne se cache que si l'appli au premier plan prend tout l'écran (agrandie ou plein écran)
-        if (now - _lastCover >= 200) { _lastCover = now; _covered = AppCoversScreen(); }
+        // Le dock se cache si l'appli au premier plan prend tout l'écran, ou si une fenêtre passe dessous
+        if (now - _lastCover >= 200) { _lastCover = now; _covered = AppCoversScreen() || DockOverlapped(); }
         // Les petits docks laissent la place aux fenêtres qui passent dessous
         if (now - _lastCorners >= 250 && GetCursorPos(out var cur)) { _lastCorners = now; WatchCorners(cur); }
         // Économie : on ne surveille le bas de l'écran souvent que quand le dock peut se cacher

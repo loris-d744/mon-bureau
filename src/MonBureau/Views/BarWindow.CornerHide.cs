@@ -25,7 +25,7 @@ public partial class BarWindow
 
         void Update(FrameworkElement dock, ref bool away, bool busy)
         {
-            if (!_shown || !IsLoaded || dock.ActualWidth <= 0) { if (away) Bring(dock, ref away); return; }
+            if (!IsLoaded || dock.ActualWidth <= 0) { if (away) Bring(dock, ref away); return; }
             var r = ScreenRect(dock);
             // La souris dessus, ou tout en bas de l'écran juste sous lui : on le montre
             bool wanted = busy

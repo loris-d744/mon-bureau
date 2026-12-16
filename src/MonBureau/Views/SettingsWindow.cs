@@ -192,7 +192,7 @@ public static class SettingsWindow
         panel.Children.Add(Ui.Label("Grossissement au survol"));
         panel.Children.Add(Chips("mag", new[] { ("Aucun", 1.0), ("Léger", 1.18), ("Moyen", 1.3), ("Fort", 1.45) }, t.Magnify, v => { t.Magnify = v; Preview(); }));
         panel.Children.Add(Ui.Label("Affichage du dock"));
-        panel.Children.Add(Chips("hide", new[] { ("Se cache si une appli prend tout l'écran", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
+        panel.Children.Add(Chips("hide", new[] { ("Se cache quand une fenêtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.AutoHideDock ? 1 : 0, v => { t.AutoHideDock = v > 0.5; Preview(); }));
 
         // --- Horloge ---
         panel.Children.Add(Section("Horloge"));
