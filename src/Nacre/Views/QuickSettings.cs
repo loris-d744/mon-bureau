@@ -58,6 +58,21 @@ internal sealed class QuickSettings
 
     private void Open(string uri) { _close(); ShellUi.Open(uri); }
 
+    /// <summary>
+    /// Sur les Windows récents, l'éclairage nocturne passe par la page des Paramètres (cachée) : elle prend la main
+    /// un instant, ce qui fermerait le volet. On le garde ouvert le temps de l'opération.
+    /// </summary>
+    private void ToggleNightLight()
+    {
+        DependencyObject? d = _tiles;
+        while (d != null && d is not System.Windows.Controls.Primitives.Popup) d = LogicalTreeHelper.GetParent(d) ?? VisualTreeHelper.GetParent(d);
+        var popup = d as System.Windows.Controls.Primitives.Popup;
+        bool held = popup is { StaysOpen: false };
+        if (held) popup!.StaysOpen = true;
+        void Release() => Application.Current.Dispatcher.BeginInvoke(() => { if (held) popup!.StaysOpen = false; Refresh(); });
+        if (!NightLight.Toggle(Release)) { Release(); Open("ms-settings:nightlight"); }
+    }
+
     // ------------------------------------------------------------ tuiles
 
     private async void MakeTiles()
@@ -76,7 +91,7 @@ internal sealed class QuickSettings
             Add("", () => "Bluetooth", () => bt.State == RadioState.On, () => _ = SetRadio(bt, bt.State != RadioState.On), () => Open("ms-settings:bluetooth"));
         Add("", () => "Mode avion", Airplane, () => _ = ToggleAirplane(), () => Open("ms-settings:network-airplanemode"));
         Add("", PlanName, () => ActivePlan() != BalancedPlan, NextPlan, () => Open("ms-settings:powersleep"));
-        Add("", () => "Éclairage nocturne", () => NightLight.IsOn == true, () => { if (!NightLight.Toggle()) Open("ms-settings:nightlight"); }, () => Open("ms-settings:nightlight"));
+        Add("", () => "Éclairage nocturne", () => NightLight.IsOn == true, () => ToggleNightLight(), () => Open("ms-settings:nightlight"));
         Add("", () => "Sous-titres en direct", () => false, LiveCaptions, null);
         Add("", () => "Accessibilité", () => false, () => Open("ms-settings:easeofaccess"), null);
         Refresh();
@@ -298,9 +313,15 @@ internal static class NightLight
     }
 
     /// <summary>Allume ou éteint. false si le format est inconnu (rien n'est modifié).</summary>
-    public static bool Toggle()
+    /// <summary><paramref name="done"/> est appelé une fois l'opération finie.</summary>
+    public static bool Toggle(Action? done = null)
     {
-        if (PerDevice()) return ModernNightLight.Toggle();
+        if (PerDevice()) return ModernNightLight.Toggle(done);
+        try { return ToggleRegistry(); } finally { done?.Invoke(); }
+    }
+
+    private static bool ToggleRegistry()
+    {
         var on = IsOn;
         var d = Read();
         if (on == null || d == null) return false;
@@ -336,16 +357,16 @@ internal static class ModernNightLight
 
     public static bool IsOn => _on;
 
-    public static bool Toggle()
+    public static bool Toggle(Action? done)
     {
-        if (_busy) return true;
+        if (_busy) { done?.Invoke(); return true; }
         _busy = true;
         _on = !_on; // affichage immédiat, corrigé une fois le bouton trouvé
         var t = new Thread(() =>
         {
             try { if (Press() is bool wasOn) _on = !wasOn; }
             catch (Exception ex) { App.Log(ex); }
-            finally { _busy = false; }
+            finally { _busy = false; done?.Invoke(); }
         }) { IsBackground = true };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
@@ -358,11 +379,42 @@ internal static class ModernNightLight
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var before = FindSettings();
         bool wasOpen = before != IntPtr.Zero && IsWindowVisible(before);
+        // Fenêtre fermée : on la rend transparente dès sa création, avant qu'elle ait pu se dessiner
+        var hidden = new List<IntPtr>();
+        WinEventProc? proc = null;
+        IntPtr hook = IntPtr.Zero;
+        if (!wasOpen)
+        {
+            proc = (_, _, h, obj, _, _, _) =>
+            {
+                if (obj != 0 || h == IntPtr.Zero || hidden.Contains(h) || ClassOf(h) != "ApplicationFrameWindow") return;
+                SetWindowLong(h, -20 /* GWL_EXSTYLE */, GetWindowLong(h, -20) | 0x80000 /* WS_EX_LAYERED */);
+                SetLayeredWindowAttributes(h, 0, 0, 2 /* LWA_ALPHA */);
+                hidden.Add(h);
+            };
+            hook = SetWinEventHook(0x8000 /* OBJECT_CREATE */, 0x8002 /* OBJECT_SHOW */, IntPtr.Zero, proc, 0, 0, 0);
+        }
+        LockSetForegroundWindow(1); // le volet de Nacre garde la main
+        try { return PressIn(before, wasOpen, sw); }
+        finally
+        {
+            LockSetForegroundWindow(2);
+            if (hook != IntPtr.Zero) UnhookWinEvent(hook);
+            GC.KeepAlive(proc);
+            // Une autre appli ouverte au même moment : on lui rend son apparence
+            var settings = FindSettings();
+            foreach (var h in hidden)
+                if (h != settings) SetWindowLong(h, -20, GetWindowLong(h, -20) & ~0x80000);
+        }
+    }
+
+    private static bool? PressIn(IntPtr before, bool wasOpen, System.Diagnostics.Stopwatch sw)
+    {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:nightlight") { UseShellExecute = true })?.Dispose();
         var frame = before;
         while (sw.ElapsedMilliseconds < 6000 && (frame == IntPtr.Zero || !IsWindowVisible(frame)))
         {
-            Thread.Sleep(15);
+            Pump(15);
             frame = FindSettings();
         }
         if (frame == IntPtr.Zero) return null;
@@ -379,10 +431,10 @@ internal static class ModernNightLight
                             $"SystemSettings_Display_BlueLight_ManualToggle{id}_Button"));
                     if (b == null) continue;
                     ((System.Windows.Automation.InvokePattern)b.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
-                    Thread.Sleep(200);
+                    Pump(200);
                     return on;
                 }
-                Thread.Sleep(40);
+                Pump(40);
             }
             return null;
         }
@@ -392,6 +444,36 @@ internal static class ModernNightLight
         }
     }
 
+    /// <summary>Attend en traitant les messages (le crochet de création des fenêtres en a besoin).</summary>
+    private static void Pump(int ms)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            while (PeekMessage(out var m, IntPtr.Zero, 0, 0, 1 /* PM_REMOVE */)) { TranslateMessage(ref m); DispatchMessage(ref m); }
+            Thread.Sleep(5);
+        } while (sw.ElapsedMilliseconds < ms);
+    }
+
+    private static string ClassOf(IntPtr h)
+    {
+        var sb = new System.Text.StringBuilder(32);
+        GetClassName(h, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    private delegate void WinEventProc(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time);
+    [StructLayout(LayoutKind.Sequential)] private struct Msg { public IntPtr H; public uint M; public IntPtr W, L; public uint T; public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc f, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr h);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out Msg m, IntPtr h, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] private static extern bool TranslateMessage(ref Msg m);
+    [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref Msg m);
+
     /// <summary>La fenêtre des Paramètres : un cadre « ApplicationFrameWindow » qui contient l'appli SystemSettings.</summary>
     private static IntPtr FindSettings()
     {
@@ -400,9 +482,7 @@ internal static class ModernNightLight
         IntPtr found = IntPtr.Zero;
         EnumWindows((h, _) =>
         {
-            var sb = new System.Text.StringBuilder(32);
-            GetClassName(h, sb, sb.Capacity);
-            if (sb.ToString() != "ApplicationFrameWindow") return true;
+            if (ClassOf(h) != "ApplicationFrameWindow") return true;
             try
             {
                 var el = System.Windows.Automation.AutomationElement.FromHandle(h);
