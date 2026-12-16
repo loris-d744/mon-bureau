@@ -33,7 +33,15 @@ Put (Join-Path $rel 'LISEZ-MOI.txt') (Join-Path $out 'LISEZ-MOI.txt') $utf8Bom
 Get-ChildItem (Join-Path $rel 'fichiers') -Filter *.ps1 | ForEach-Object { Put $_.FullName (Join-Path $out "fichiers\$($_.Name)") $utf8Bom }
 
 # 3. Le zip (un dossier MonBureau-v<version> à l'intérieur)
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+# Entrées écrites une à une avec des « / » : PowerShell 5.1 mettrait des « \ », que seul l'Explorateur comprend
+$base = Split-Path $out -Parent
+$archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem $out -Recurse -File) {
+        $name = $file.FullName.Substring($base.Length + 1).Replace('\', '/')
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally { $archive.Dispose() }
 $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 Write-Host "Prêt : $zip ($mb Mo)" -ForegroundColor Green
