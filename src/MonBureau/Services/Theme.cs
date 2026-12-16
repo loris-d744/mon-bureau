@@ -45,7 +45,8 @@ public static class Theme
             tint: c,
             colorTint: Math.Clamp(t.ColorTint, 0, 1),
             rim: Math.Clamp(t.Rim, 0, 1),
-            roundness: Math.Clamp(t.Roundness, 0.4, 1.4));
+            roundness: Math.Clamp(t.Roundness, 0.4, 1.4),
+            surface: t.Surface);
         Changed?.Invoke();
     }
 

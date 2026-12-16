@@ -41,15 +41,20 @@ public class Glass : Grid
 
     private static double _blur = 38, _frost = 1, _darkness, _colorTint, _rimStrength = 1, _roundness = 1;
     private static Color _tintColor = Colors.White;
+    private static string _surface = "glass";
+
+    /// <summary>Fond uni ou ombré choisi à la place du verre liquide (onglet « Personnaliser »).</summary>
+    private static bool Solid => _surface != "glass";
     private static readonly List<WeakReference<Glass>> All = new();
 
     /// <summary>Change l'aspect de tous les verres, tout de suite.</summary>
-    public static void Configure(double blur, double frost, double darkness, Color tint, double colorTint, double rim, double roundness)
+    public static void Configure(double blur, double frost, double darkness, Color tint, double colorTint, double rim, double roundness, string surface = "glass")
     {
         (_blur, _frost, _darkness, _tintColor, _colorTint, _rimStrength, _roundness) = (blur, frost, darkness, tint, colorTint, rim, roundness);
+        _surface = surface is "solid" or "shaded" ? surface : "glass";
         All.RemoveAll(w => !w.TryGetTarget(out _));
         foreach (var w in All)
-            if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); }
+            if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); g._lastView = default; g.UpdateBackdrop(); }
     }
 
     /// <summary>
@@ -136,6 +141,22 @@ public class Glass : Grid
 
     private void UpdateTint()
     {
+        if (Solid)
+        {
+            // Fond uni (ou légèrement ombré) : gris foncé, teinté de la couleur du thème selon le réglage
+            _back.Visibility = Visibility.Collapsed;
+            _real?.Hide();
+            Color Blend(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
+            var base0 = Blend(Color.FromRgb(0x26, 0x27, 0x30), _tintColor, _colorTint * 0.55);
+            base0 = Blend(base0, Colors.Black, _darkness);
+            _tint.Background = _surface == "shaded"
+                ? new LinearGradientBrush(new GradientStopCollection { new(Blend(base0, Colors.White, 0.10), 0), new(Blend(base0, Colors.Black, 0.28), 1) }, new Point(0, 0), new Point(0, 1))
+                : new SolidColorBrush(base0);
+            _dark.Background = null;
+            _rim.Opacity = _shine.Opacity = _rimStrength * (_surface == "shaded" ? 0.8 : 0.45);
+            return;
+        }
+        _back.Visibility = _real == null ? Visibility.Visible : Visibility.Collapsed;
         // Voile : blanc (verre dépoli), plus ou moins teinté de la couleur du thème
         double strength = Tint * _frost;
         double top = Math.Max(0x2A * strength, 0x78 * _colorTint), bottom = Math.Max(0x12 * strength, 0x50 * _colorTint);
@@ -193,6 +214,7 @@ public class Glass : Grid
     private void SyncReal(bool restack = false)
     {
         if (_real == null) return;
+        if (Solid) { _real.Hide(); return; }
         if (!IsVisible || ActualWidth <= 0 || PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource src) { _real.Hide(); return; }
         Point p, q;
         try { (p, q) = (PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight))); }
@@ -207,6 +229,7 @@ public class Glass : Grid
     private void UpdateBackdrop()
     {
         if (ActualWidth <= 0 || !IsVisible || PresentationSource.FromVisual(this) == null) return;
+        if (Solid) { _real?.Hide(); return; }
         if (Floating)
         {
             if (_real == null)

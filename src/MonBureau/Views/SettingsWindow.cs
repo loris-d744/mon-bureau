@@ -173,6 +173,9 @@ public static class SettingsWindow
         panel.Children.Add(swatches);
 
         // --- Verre liquide ---
+        panel.Children.Add(Section("Fond des docks et widgets"));
+        panel.Children.Add(TextChips("surface", new[] { ("Verre liquide", "glass"), ("Uni", "solid"), ("Légèrement ombré", "shaded") }, t.Surface, v => { t.Surface = v; Preview(); }));
+        panel.Children.Add(new TextBlock { Text = "En uni ou ombré, la teinte sombre, la couleur et les reflets ci-dessous s'appliquent aussi.", Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         panel.Children.Add(Section("Verre liquide"));
         string Pct(double v) => $"{Math.Round(v * 100)} %";
         panel.Children.Add(SliderRow("Transparence", 0, 1, t.Clarity, Pct, v => { t.Clarity = v; Preview(); }));

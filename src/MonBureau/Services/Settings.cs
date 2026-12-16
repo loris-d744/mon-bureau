@@ -147,6 +147,8 @@ public sealed class ThemeSettings
 {
     /// <summary>Couleur du thème en « #RRGGBB », ou « windows » pour suivre la couleur d'accent de Windows.</summary>
     public string Accent { get; set; } = "#5B7CFA";
+    /// <summary>Fond des docks, volets et widgets : « glass » (verre liquide), « solid » (uni) ou « shaded » (légèrement ombré).</summary>
+    public string Surface { get; set; } = "glass";
     /// <summary>Flou du verre (0 à 60).</summary>
     public double Blur { get; set; } = 38;
     /// <summary>Transparence du verre (0 = très dépoli, 1 = clair).</summary>

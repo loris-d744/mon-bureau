@@ -73,7 +73,9 @@ public partial class BarWindow
 
         _soundGlyph = GlyphText("", 20);
         _soundButton = CornerButton(_soundGlyph, "Son");
-        _soundButton.Click += (_, _) => ToggleFlyout("sound", () => (WidgetBody(_sound!, 388, 184), null));
+        // Volume, choix de la sortie et du micro, mélangeur par appli
+        _soundButton.Click += (_, _) => ToggleFlyout("sound", () => (SoundPanel.Build(_sound!,
+            () => { if (_flyout != null) _flyout.IsOpen = false; }, w => WidgetBody(w, double.NaN, double.NaN, 0)), null));
         // Comme sur Windows : la molette sur le haut-parleur règle le volume
         _soundButton.MouseWheel += (_, e) =>
         {
