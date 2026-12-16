@@ -206,9 +206,9 @@ public static class AiUsage
         if (!resp.IsSuccessStatusCode)
             throw new HttpRequestException((int)resp.StatusCode switch
             {
-                401 or 403 => "Clé refusée (il faut une clé admin pour ce service).",
-                429 => "Trop de demandes, nouvel essai plus tard.",
-                _ => $"Erreur {(int)resp.StatusCode} du service.",
+                401 or 403 => T("Clé refusée (il faut une clé admin pour ce service)."),
+                429 => T("Trop de demandes, nouvel essai plus tard."),
+                _ => T("Erreur {0} du service.", (int)resp.StatusCode),
             });
         return JsonDocument.Parse(body);
     }
@@ -327,9 +327,9 @@ public static class AiUsage
     /// <summary>1 234 → « 1,2 k » ; 3 400 000 → « 3,4 M ».</summary>
     public static string Short(long n) => n switch
     {
-        >= 1_000_000_000 => (n / 1e9).ToString("0.##", CultureInfo.GetCultureInfo("fr-FR")) + " Md",
-        >= 1_000_000 => (n / 1e6).ToString("0.#", CultureInfo.GetCultureInfo("fr-FR")) + " M",
-        >= 1_000 => (n / 1e3).ToString("0.#", CultureInfo.GetCultureInfo("fr-FR")) + " k",
+        >= 1_000_000_000 => (n / 1e9).ToString("0.##", MonBureau.Services.L.Culture) + " " + T("Md"),
+        >= 1_000_000 => (n / 1e6).ToString("0.#", MonBureau.Services.L.Culture) + " M",
+        >= 1_000 => (n / 1e3).ToString("0.#", MonBureau.Services.L.Culture) + " k",
         _ => n.ToString(),
     };
 }

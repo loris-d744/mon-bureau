@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -325,11 +325,30 @@ public partial class BarWindow : Window
 
     private static DockEntry? EntryOf(object sender) => (sender as FrameworkElement)?.DataContext as DockEntry;
 
-    private void DockIcon_MouseEnter(object sender, MouseEventArgs e) => DockFx.Magnify(sender, Theme.Current.Magnify);
-    private void DockIcon_MouseLeave(object sender, MouseEventArgs e) => DockFx.Magnify(sender, 1.0);
+    private DockPreview? _preview;
+
+    private void DockIcon_MouseEnter(object sender, MouseEventArgs e)
+    {
+        DockFx.Magnify(sender, Theme.Current.Magnify);
+        if (!Theme.Current.DockPreviews || EntryOf(sender) is not DockEntry d || sender is not FrameworkElement el) return;
+        Rect r;
+        try { r = new Rect(el.PointToScreen(new Point(0, 0)), el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight))); }
+        catch { return; }
+        // L'aperçu montre déjà le titre : pas de bulle en plus
+        ToolTipService.SetIsEnabled(el, d.Windows.Count == 0);
+        _preview ??= new DockPreview();
+        _preview.Hover(d.Windows.ToList(), r);
+    }
+
+    private void DockIcon_MouseLeave(object sender, MouseEventArgs e)
+    {
+        DockFx.Magnify(sender, 1.0);
+        _preview?.Leave();
+    }
 
     private void DockIcon_Click(object sender, RoutedEventArgs e)
     {
+        _preview?.Close_();
         if (EntryOf(sender) is not DockEntry d) return;
         if (d.Windows.Count == 0)
         {
@@ -384,6 +403,7 @@ public partial class BarWindow : Window
 
     private void DockIcon_MenuOpening(object sender, ContextMenuEventArgs e)
     {
+        _preview?.Close_();
         if (sender is not FrameworkElement el || EntryOf(sender) is not DockEntry d || el.ContextMenu is not ContextMenu menu) return;
         menu.Items.Clear();
         foreach (var item in BuildMenu(d)) menu.Items.Add(item);
@@ -408,7 +428,7 @@ public partial class BarWindow : Window
 
         var app = d.App;
         var wins = d.Windows.ToList();
-        yield return Item(wins.Count > 0 ? $"Nouvelle fenêtre de {d.Name}" : $"Ouvrir {d.Name}", "", () => LaunchNew(d));
+        yield return Item(wins.Count > 0 ? T("Nouvelle fenêtre de {0}", d.Name) : T("Ouvrir {0}", d.Name), "", () => LaunchNew(d));
         if (app != null)
         {
             bool docked = Lib.InDock(app);
@@ -431,7 +451,7 @@ public partial class BarWindow : Window
         yield return Item("Réduire", "", () => wins.ForEach(WindowTracker.Minimize), !allMin);
         yield return Item("Agrandir", "", () => wins.ForEach(WindowTracker.Maximize), wins.Any(w => !WindowTracker.IsMaximized(w)));
         yield return new Separator();
-        yield return Item(wins.Count > 1 ? $"Fermer les {wins.Count} fenêtres" : "Fermer la fenêtre", "", () => wins.ForEach(WindowTracker.Close));
+        yield return Item(wins.Count > 1 ? T("Fermer les {0} fenêtres", wins.Count) : T("Fermer la fenêtre"), "", () => wins.ForEach(WindowTracker.Close));
     }
 
     // ------------------------------------------------------------ dépliage (le panneau est dessiné par le bureau)

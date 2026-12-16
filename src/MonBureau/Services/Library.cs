@@ -108,7 +108,7 @@ public sealed class Library
             }
             catch (Exception ex)
             {
-                Status = "Bibliothèque Steam complète indisponible : " + ex.Message;
+                Status = T("Bibliothèque Steam complète indisponible : ") + ex.Message;
             }
             Rebuild();
         }
@@ -540,7 +540,7 @@ public sealed class Library
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show("Impossible de lancer :\n" + target + "\n\n" + ex.Message, "MonBureau");
+            System.Windows.MessageBox.Show(T("Impossible de lancer :\n") + target + "\n\n" + ex.Message, "MonBureau");
         }
     }
 

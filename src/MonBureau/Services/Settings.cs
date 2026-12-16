@@ -66,6 +66,12 @@ public sealed class Settings
 
     public bool StartWithWindows { get; set; }
 
+    /// <summary>Installe tout seul la dernière version publiée sur GitHub.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>Langue de l'interface : « auto » (celle de Windows), « fr », « en », « zh » ou « ru ».</summary>
+    public string Language { get; set; } = "auto";
+
     public HashSet<string> Hidden { get; set; } = new();
     /// <summary>Applis que l'utilisateur a classées comme jeux.</summary>
     public HashSet<string> ForcedGames { get; set; } = new();
@@ -199,10 +205,11 @@ public sealed class ThemeSettings
     public string DockReveal { get; set; } = "dock";
     /// <summary>Les petits docks se rangent quand une fenêtre passe dessous et sortent quand la souris touche le bas de l'écran sous eux.</summary>
     public bool AutoHideCorners { get; set; } = true;
+    /// <summary>Aperçu des fenêtres ouvertes au survol d'une icône du dock.</summary>
+    public bool DockPreviews { get; set; } = true;
 
     // --- Dynamic Island ---
     public bool IslandEnabled { get; set; } = true;
-    /// <summary>« black » (noir, comme sur l'iPhone) ou « glass » (verre liquide).</summary>
     public bool IslandMusic { get; set; } = true;
     public bool IslandShelf { get; set; } = true;
     public bool IslandApps { get; set; } = true;
@@ -210,10 +217,10 @@ public sealed class ThemeSettings
     public double IslandZone { get; set; } = 320;
 
     // --- Notifications ---
-    /// <summary>Le volet des notifications sort quand la souris touche le coin en haut à droite.</summary>
-    public bool NotifHotCorner { get; set; } = true;
-    /// <summary>Bouton cloche dans le petit dock de droite.</summary>
+    /// <summary>Bouton cloche dans le petit dock de droite : c'est lui qui ouvre le volet des notifications.</summary>
     public bool NotifBell { get; set; } = true;
+    /// <summary>Les nouvelles notifications sortent en bulles en haut à droite ; celles des applis sont reprises de Windows (plus de bulle Windows en bas).</summary>
+    public bool NotifToasts { get; set; } = true;
 
     // --- Horloge de l'écran d'accueil ---
     /// <summary>Taille des chiffres, en pixels.</summary>

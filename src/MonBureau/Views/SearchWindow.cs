@@ -20,6 +20,7 @@ public sealed class SearchWindow : Window
 {
     private const double W = 640, RowH = 52;
     private const int MaxRows = 7;
+    private bool _menuOpen;
 
     private readonly TextBox _box = new();
     private readonly TextBlock _hint = new();
@@ -27,7 +28,7 @@ public sealed class SearchWindow : Window
     private readonly TextBlock _empty = new();
     private readonly Border _card = new();
     private readonly ScaleTransform _scale = new(1, 1);
-    private readonly List<(string name, string kind, ImageSource? icon, Action launch)> _results = new();
+    private readonly List<(string name, string kind, ImageSource? icon, Action launch, object item)> _results = new();
     private int _selected;
     private bool _closing;
 
@@ -35,7 +36,7 @@ public sealed class SearchWindow : Window
 
     public SearchWindow()
     {
-        Title = "MonBureau — recherche";
+        Title = T("MonBureau — recherche");
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -60,7 +61,7 @@ public sealed class SearchWindow : Window
         _box.FontSize = 22;
         _box.VerticalContentAlignment = VerticalAlignment.Center;
         _box.TextChanged += (_, _) => Update();
-        _hint.Text = "Rechercher une appli ou un jeu";
+        _hint.Text = T("Rechercher une appli ou un jeu");
         _hint.FontSize = 22;
         _hint.Opacity = 0.45;
         _hint.IsHitTestVisible = false;
@@ -74,7 +75,7 @@ public sealed class SearchWindow : Window
         top.Children.Add(glyph);
         top.Children.Add(field);
 
-        _empty.Text = "Aucun résultat";
+        _empty.Text = T("Aucun résultat");
         _empty.Opacity = 0.55;
         _empty.FontSize = 15;
         _empty.Margin = new Thickness(26, 6, 0, 16);
@@ -82,7 +83,7 @@ public sealed class SearchWindow : Window
 
         var footer = new TextBlock
         {
-            Text = "Entrée pour ouvrir  ·  ↑ ↓ pour choisir  ·  Échap pour fermer",
+            Text = T("Entrée pour ouvrir  ·  ↑ ↓ pour choisir  ·  Échap pour fermer"),
             FontSize = 12, Opacity = 0.45, Margin = new Thickness(26, 4, 0, 14),
         };
 
@@ -101,7 +102,7 @@ public sealed class SearchWindow : Window
         Content = _card;
 
         SourceInitialized += (_, _) => MakeAcrylic();
-        Deactivated += (_, _) => Hide2();
+        Deactivated += (_, _) => { if (!_menuOpen) Hide2(); };
         PreviewKeyDown += OnKey;
     }
 
@@ -189,18 +190,18 @@ public sealed class SearchWindow : Window
         {
             // Sans recherche : les applis du dock et « Mes applis »
             foreach (var a in Lib.Dock.Concat(Lib.Apps.Where(x => x.IsHome)).Distinct().Take(MaxRows))
-                _results.Add((a.Name, "Appli", a.Icon, () => Lib.Launch(a)));
+                _results.Add((a.Name, T("Appli"), a.Icon, () => Lib.Launch(a), a));
         }
         else
         {
-            var found = new List<(int score, string name, string kind, ImageSource? icon, Action launch)>();
+            var found = new List<(int score, string name, string kind, ImageSource? icon, Action launch, object item)>();
             foreach (var a in Lib.Apps)
-                if (Score(a.Name, q) is int s and >= 0) found.Add((s, a.Name, "Appli", a.Icon, () => Lib.Launch(a)));
+                if (Score(a.Name, q) is int s and >= 0) found.Add((s, a.Name, T("Appli"), a.Icon, () => Lib.Launch(a), a));
             foreach (var g in Lib.Games)
                 if (Score(g.Name, q) is int s and >= 0)
-                    found.Add((s, g.Name, g.Installed ? "Jeu · " + g.Platform : "Jeu · à installer", g.Icon ?? g.Logo, () => Lib.Launch(g)));
+                    found.Add((s, g.Name, g.Installed ? T("Jeu") + " · " + g.Platform : T("Jeu · à installer"), g.Icon ?? g.Logo, () => Lib.Launch(g), g));
             foreach (var f in found.OrderBy(f => f.score).ThenBy(f => f.name.Length).ThenBy(f => f.name).Take(MaxRows))
-                _results.Add((f.name, f.kind, f.icon, f.launch));
+                _results.Add((f.name, f.kind, f.icon, f.launch, f.item));
         }
         _selected = 0;
         _empty.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -212,7 +213,7 @@ public sealed class SearchWindow : Window
         _rows.Children.Clear();
         for (int i = 0; i < _results.Count; i++)
         {
-            var (name, kind, icon, _) = _results[i];
+            var (name, kind, icon, _, item) = _results[i];
             int index = i;
             var art = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 14, 0) };
             if (icon != null) art.Children.Add(new Image { Source = icon, Stretch = Stretch.Uniform });
@@ -233,6 +234,9 @@ public sealed class SearchWindow : Window
             var border = new Border { CornerRadius = new CornerRadius(12), Margin = new Thickness(10, 0, 10, 2), Child = row, Cursor = Cursors.Hand };
             border.MouseEnter += (_, _) => { _selected = index; Highlight(); };
             border.MouseLeftButtonUp += (_, _) => { _selected = index; Open(); };
+            border.ContextMenu = AppActions.Menu(item, Hide2);
+            border.ContextMenuOpening += (_, _) => { _selected = index; Highlight(); _menuOpen = true; };
+            border.ContextMenu.Closed += (_, _) => _menuOpen = false;
             _rows.Children.Add(border);
         }
         Highlight();
@@ -284,5 +288,15 @@ public sealed class SearchWindow : Window
     {
         _box.Text = query;
         return _results.Select(r => $"{r.name} ({r.kind})");
+    }
+
+    /// <summary>Ouvre le menu clic droit du premier résultat et en donne les lignes.</summary>
+    internal IEnumerable<string> TestMenu()
+    {
+        if (_rows.Children.Count == 0 || _rows.Children[0] is not FrameworkElement row || row.ContextMenu is not ContextMenu cm) return [];
+        _menuOpen = true;
+        cm.PlacementTarget = row;
+        cm.IsOpen = true;
+        return cm.Items.OfType<MenuItem>().Select(m => m.Header?.ToString() ?? "");
     }
 }

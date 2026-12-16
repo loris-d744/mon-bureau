@@ -54,7 +54,7 @@ public sealed class IslandWindow : Window
         Topmost = true;
         ShowActivated = false;
         AllowDrop = true;
-        Title = "MonBureau — île";
+        Title = T("MonBureau — île");
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         Foreground = Brushes.White;
         Width = 900;
@@ -201,7 +201,7 @@ public sealed class IslandWindow : Window
         }
         var settings = new Button
         {
-            Style = (Style)Application.Current.Resources["Flat"], Width = 26, Height = 26, ToolTip = "Personnaliser l'île",
+            Style = (Style)Application.Current.Resources["Flat"], Width = 26, Height = 26, ToolTip = T("Personnaliser l'île"),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 10, 0), Opacity = 0.55,
             Content = new TextBlock { Text = "", FontFamily = IconFont, FontSize = 12 },
         };
@@ -255,7 +255,7 @@ public sealed class IslandWindow : Window
             panel.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0),
-                Children = { Glyph("", 22, 0.5), new TextBlock { Text = "Rien en lecture", FontSize = 14, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center } },
+                Children = { Glyph("", 22, 0.5), new TextBlock { Text = T("Rien en lecture"), FontSize = 14, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center } },
             });
             return panel;
         }
@@ -299,7 +299,7 @@ public sealed class IslandWindow : Window
     private FrameworkElement ClockPart()
     {
         _clock = new TextBlock { Text = DateTime.Now.ToString("HH:mm"), FontSize = 30, FontWeight = FontWeights.Light, HorizontalAlignment = HorizontalAlignment.Center };
-        return new StackPanel { Width = 220, Children = { _clock, new TextBlock { Text = "Active la musique, l'étagère ou les raccourcis dans Personnaliser.", FontSize = 12, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } } };
+        return new StackPanel { Width = 220, Children = { _clock, new TextBlock { Text = T("Active la musique, l'étagère ou les raccourcis dans Personnaliser."), FontSize = 12, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } } };
     }
 
     // --- Étagère à fichiers ---
@@ -321,7 +321,7 @@ public sealed class IslandWindow : Window
             tools.Children.Add(IconButton("", 24, () => { S.IslandShelf.Clear(); S.Save(); Rebuild(animate: true); }, "Vider l'étagère (les fichiers ne sont pas supprimés)"));
         }
         head.Children.Add(tools);
-        head.Children.Add(Caption(S.IslandShelf.Count > 0 ? $"Étagère · {S.IslandShelf.Count}" : "Étagère"));
+        head.Children.Add(Caption(S.IslandShelf.Count > 0 ? T("Étagère") + " · " + S.IslandShelf.Count : T("Étagère")));
         panel.Children.Add(head);
 
         FrameworkElement body;
@@ -333,7 +333,7 @@ public sealed class IslandWindow : Window
                 Children =
                 {
                     Glyph("", 20, 0.6),
-                    new TextBlock { Text = "Dépose des fichiers ici", FontSize = 12.5, Opacity = 0.65, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = T("Dépose des fichiers ici"), FontSize = 12.5, Opacity = 0.65, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Center },
                 },
             };
         }
@@ -462,9 +462,9 @@ public sealed class IslandWindow : Window
             };
             b.Click += (_, _) => { Close_(); lib.Launch(a); };
             var menu = new ContextMenu();
-            var remove = new MenuItem { Header = "Retirer de l'île" };
+            var remove = new MenuItem { Header = T("Retirer de l'île") };
             remove.Click += (_, _) => { S.IslandApps.Remove(a.Id); S.Save(); Rebuild(animate: true); };
-            var left = new MenuItem { Header = "Déplacer vers la gauche", IsEnabled = S.IslandApps.IndexOf(a.Id) > 0 };
+            var left = new MenuItem { Header = T("Déplacer vers la gauche"), IsEnabled = S.IslandApps.IndexOf(a.Id) > 0 };
             left.Click += (_, _) => { int i = S.IslandApps.IndexOf(a.Id); S.IslandApps.RemoveAt(i); S.IslandApps.Insert(i - 1, a.Id); S.Save(); Rebuild(animate: false); };
             menu.Items.Add(left);
             menu.Items.Add(remove);
@@ -475,7 +475,7 @@ public sealed class IslandWindow : Window
         }
         var add = new Button
         {
-            Style = (Style)Application.Current.Resources["Flat"], Width = 52, Height = 52, ToolTip = "Ajouter un raccourci",
+            Style = (Style)Application.Current.Resources["Flat"], Width = 52, Height = 52, ToolTip = T("Ajouter un raccourci"),
             Content = new Border
             {
                 Width = 36, Height = 36, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1.2),

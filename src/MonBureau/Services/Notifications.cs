@@ -1,4 +1,4 @@
-using System.Windows.Media;
+﻿using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Windows.UI.Notifications;
@@ -27,11 +27,14 @@ public sealed class NotificationItem
 public static class Notifications
 {
     public static event Action? Changed;
+    /// <summary>Une nouvelle notification vient d'arriver (pour la bulle en haut à droite).</summary>
+    public static event Action<NotificationItem>? Arrived;
+    private static HashSet<string>? _known;
 
     private static readonly List<NotificationItem> _windows = new();
     private static readonly Dictionary<string, ImageSource?> _logos = new();
     private static UserNotificationListener? _listener;
-    private static readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromSeconds(3) };
+    private static readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private static string _lastSignature = "";
 
     /// <summary>Windows laisse MonBureau lire les notifications des applis.</summary>
@@ -53,6 +56,7 @@ public static class Notifications
             var own = S.Notifications.Select(n => new NotificationItem
             {
                 Key = "mb:" + n.Id, App = n.App, Title = n.Title, Body = n.Body, Time = n.Time, Glyph = n.Glyph,
+                Icon = _logos.GetValueOrDefault(n.App),
             });
             return own.Concat(_windows).OrderByDescending(n => n.Time).ToList();
         }
@@ -75,6 +79,8 @@ public static class Notifications
             if (S.Notifications.Count > 50) S.Notifications.RemoveRange(0, S.Notifications.Count - 50);
             S.Save();
             Changed?.Invoke();
+            var r = S.Notifications[^1];
+            Arrived?.Invoke(new NotificationItem { Key = "mb:" + r.Id, App = r.App, Title = r.Title, Body = r.Body, Time = r.Time, Glyph = r.Glyph });
         }
         if (App.Current.Dispatcher.CheckAccess()) Do(); else App.Current.Dispatcher.BeginInvoke(Do);
     }
@@ -99,7 +105,7 @@ public static class Notifications
         Changed?.Invoke();
     }
 
-    /// <summary>Demande à Windows l'accès aux notifications des applis, puis les relève toutes les 3 secondes.</summary>
+    /// <summary>Demande à Windows l'accès aux notifications des applis, puis les relève toutes les 1,5 seconde.</summary>
     public static async Task StartAsync()
     {
         try
@@ -159,6 +165,25 @@ public static class Notifications
                 }
                 catch (Exception ex) { App.Log(ex); }
             }
+            // Les nouvelles (pas celles déjà là au démarrage) : MonBureau les reprend à son compte et les retire
+            // de Windows, ce qui ferme aussi la bulle de Windows en bas à droite ; elles sortent en haut à droite.
+            var fresh = _known != null && Theme.Current.NotifToasts
+                ? items.Where(i => !_known.Contains(i.Key)).OrderBy(i => i.Time).ToList()
+                : new List<NotificationItem>();
+            _known = items.Select(i => i.Key).ToHashSet();
+            foreach (var it in fresh)
+            {
+                try { _listener.RemoveNotification(it.WindowsId!.Value); } catch (Exception ex) { App.Log(ex); }
+                items.Remove(it);
+                var rec = new NotificationRecord { App = it.App, Title = it.Title, Body = it.Body, Time = it.Time, Glyph = "\uEA8F" };
+                S.Notifications.Add(rec);
+                Arrived?.Invoke(new NotificationItem { Key = "mb:" + rec.Id, App = rec.App, Title = rec.Title, Body = rec.Body, Time = rec.Time, Glyph = rec.Glyph, Icon = it.Icon });
+            }
+            if (fresh.Count > 0)
+            {
+                if (S.Notifications.Count > 50) S.Notifications.RemoveRange(0, S.Notifications.Count - 50);
+                S.Save();
+            }
             _windows.Clear();
             _windows.AddRange(items);
             Changed?.Invoke();
@@ -200,10 +225,10 @@ public static class Notifications
     public static string Ago(DateTime t)
     {
         var d = DateTime.Now - t;
-        if (d.TotalSeconds < 60) return "à l'instant";
-        if (d.TotalMinutes < 60) return $"il y a {(int)d.TotalMinutes} min";
+        if (d.TotalSeconds < 60) return T("à l'instant");
+        if (d.TotalMinutes < 60) return T("il y a {0} min", (int)d.TotalMinutes);
         if (t.Date == DateTime.Today) return t.ToString("HH:mm");
-        if (t.Date == DateTime.Today.AddDays(-1)) return "hier, " + t.ToString("HH:mm");
-        return t.ToString("d MMM, HH:mm", new System.Globalization.CultureInfo("fr-FR"));
+        if (t.Date == DateTime.Today.AddDays(-1)) return T("hier, {0}", t.ToString("HH:mm"));
+        return t.ToString("d MMM, HH:mm", L.Culture);
     }
 }

@@ -22,11 +22,11 @@ public static class AddGameWindow
         var browseExe = Ui.Button("Autre .exe…");
         var args = Ui.TextBox();
 
-        var catUnofficial = new RadioButton { Style = (Style)Application.Current.Resources["Chip"], GroupName = "cat", Content = "Moddé / non officiel", IsChecked = true };
-        var catOther = new RadioButton { Style = (Style)Application.Current.Resources["Chip"], GroupName = "cat", Content = "Autre jeu" };
+        var catUnofficial = new RadioButton { Style = (Style)Application.Current.Resources["Chip"], GroupName = "cat", Content = T("Moddé / non officiel"), IsChecked = true };
+        var catOther = new RadioButton { Style = (Style)Application.Current.Resources["Chip"], GroupName = "cat", Content = T("Autre jeu") };
 
         string? coverPath = null;
-        var coverLabel = new TextBlock { Text = "Aucune (trouvée automatiquement si possible)", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("#B3FFFFFF") };
+        var coverLabel = new TextBlock { Text = T("Aucune (trouvée automatiquement si possible)"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("#B3FFFFFF") };
         var browseCover = Ui.Button("Choisir une image…");
         browseCover.Margin = new Thickness(0, 0, 12, 0);
 
@@ -38,13 +38,13 @@ public static class AddGameWindow
             if (select != null && !list.Contains(select)) list.Insert(0, select);
             exes.ItemsSource = list.Select(f => new ComboBoxItem { Content = Path.GetRelativePath(dir, f), Tag = f }).ToList();
             exes.SelectedIndex = select != null ? list.IndexOf(select) : (list.Count > 0 ? 0 : -1);
-            if (list.Count == 0) error.Text = "Aucun .exe trouvé dans ce dossier. Utilise « Autre .exe… ».";
+            if (list.Count == 0) error.Text = T("Aucun .exe trouvé dans ce dossier. Utilise « Autre .exe… ».");
             else error.Text = "";
         }
 
         browseFolder.Click += (_, _) =>
         {
-            var dlg = new OpenFolderDialog { Title = "Choisis le dossier du jeu" };
+            var dlg = new OpenFolderDialog { Title = T("Choisis le dossier du jeu") };
             if (Directory.Exists(@"C:\JEUX")) dlg.InitialDirectory = @"C:\JEUX";
             if (dlg.ShowDialog(w) != true) return;
             folder.Text = dlg.FolderName;
@@ -55,7 +55,7 @@ public static class AddGameWindow
 
         browseExe.Click += (_, _) =>
         {
-            var dlg = new OpenFileDialog { Title = "Choisis l'exécutable du jeu", Filter = "Programmes|*.exe" };
+            var dlg = new OpenFileDialog { Title = T("Choisis l'exécutable du jeu"), Filter = "Programmes|*.exe" };
             if (Directory.Exists(folder.Text)) dlg.InitialDirectory = folder.Text;
             if (dlg.ShowDialog(w) != true) return;
             if (!Directory.Exists(folder.Text) || !dlg.FileName.StartsWith(folder.Text, StringComparison.OrdinalIgnoreCase))
@@ -67,7 +67,7 @@ public static class AddGameWindow
 
         browseCover.Click += (_, _) =>
         {
-            var dlg = new OpenFileDialog { Title = "Choisis une cover (portrait, 600×900 idéalement)", Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp" };
+            var dlg = new OpenFileDialog { Title = T("Choisis une cover (portrait, 600×900 idéalement)"), Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp" };
             if (dlg.ShowDialog(w) != true) return;
             coverPath = dlg.FileName;
             coverLabel.Text = Path.GetFileName(coverPath);
@@ -79,8 +79,8 @@ public static class AddGameWindow
         add.Click += (_, _) =>
         {
             var exe = (exes.SelectedItem as ComboBoxItem)?.Tag as string;
-            if (string.IsNullOrWhiteSpace(name.Text)) { error.Text = "Donne un nom au jeu."; return; }
-            if (exe == null || !File.Exists(exe)) { error.Text = "Choisis le dossier du jeu puis son .exe."; return; }
+            if (string.IsNullOrWhiteSpace(name.Text)) { error.Text = T("Donne un nom au jeu."); return; }
+            if (exe == null || !File.Exists(exe)) { error.Text = T("Choisis le dossier du jeu puis son .exe."); return; }
 
             var game = new ManualGame
             {

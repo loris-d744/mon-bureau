@@ -100,7 +100,7 @@ internal sealed class QuickSettings
         {
             var arrow = Flat(new TextBlock { Text = "", FontFamily = Icons, FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             arrow.Click += (_, _) => more();
-            arrow.ToolTip = "Plus de réglages";
+            arrow.ToolTip = T("Plus de réglages");
             Grid.SetColumn(arrow, 1);
             grid.Children.Add(new Border { Width = 1, Margin = new Thickness(0, 12, 0, 12), HorizontalAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), IsHitTestVisible = false, Tag = "sep" });
             Grid.SetColumn(grid.Children[^1], 1);

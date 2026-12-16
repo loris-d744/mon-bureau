@@ -39,7 +39,7 @@ public sealed class LibraryWatcher : IDisposable
         foreach (var g in fresh)
         {
             _known.Add(g.Id);
-            Notifications.Post("Nouveau jeu installé", $"{g.Name} est dans ta bibliothèque.", "", "Jeux");
+            Notifications.Post(T("Nouveau jeu installé"), T("{0} est dans ta bibliothèque.", g.Name), "", T("Jeux"));
         }
     }
 

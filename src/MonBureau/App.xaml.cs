@@ -26,8 +26,11 @@ public partial class App : Application
     }
 
     private DesktopWindow? _desktop;
+    private ToastWindow? _toasts;
     private BarWindow? _bar;
     public BarWindow? Bar => _bar;
+    /// <summary>Un jeu ou une vidéo occupe tout l'écran.</summary>
+    public bool IsFullScreenAppRunning => _bar?.FullScreenApp == true;
     public bool PanelExpanded => _desktop?.IsExpanded == true;
     private GameMenuWindow? _gameMenu;
     private Mutex? _mutex;
@@ -68,6 +71,9 @@ public partial class App : Application
         }
 
         _mutex = new Mutex(true, "MonBureau.Instance", out bool first);
+        // Relancé par MonBureau lui-même (changement de langue) : on attend que l'ancien soit parti
+        if (!first && e.Args.Contains("--relance"))
+            try { first = _mutex.WaitOne(TimeSpan.FromSeconds(15)); } catch (AbandonedMutexException) { first = true; }
         if (!first)
         {
             Shutdown();
@@ -76,6 +82,8 @@ public partial class App : Application
 
         bool firstRun = !File.Exists(Settings.FilePath);
         Settings = Settings.Load();
+        L.Init(Settings.Language);
+        L.HookUi();
         // Première installation : MonBureau remplace la barre des tâches, il démarre donc avec Windows
         // (désactivable dans les paramètres). Le chemin est remis à jour à chaque lancement.
         if (firstRun) { Settings.StartWithWindows = true; Settings.Save(); }
@@ -116,7 +124,10 @@ public partial class App : Application
         _libWatcher = new LibraryWatcher(Library);
         StartEdges();
         Memory.Start();
+        // Chaque nouvelle notification sort en bulle en haut à droite, en verre liquide
+        Notifications.Arrived += n => { if (Theme.Current.NotifToasts) (_toasts ??= new ToastWindow()).Push(n); };
         _ = Notifications.StartAsync();
+        if (!devCopy || Updater.TestVersion != null) Updater.Start();
 
         int cap = Array.IndexOf(e.Args, "--capture");
         if (cap >= 0 && cap + 1 < e.Args.Length) _ = RunCaptureAsync(e.Args[cap + 1]);
@@ -223,6 +234,9 @@ public partial class App : Application
                 await Task.Delay(200);
                 Snap(_search, "1b-recherche");
                 log.AppendLine("Recherche « cla » : " + string.Join(", ", _search.TestSearch("cla")));
+                await Task.Delay(300);
+                log.AppendLine("Menu clic droit : " + string.Join(" | ", _search.TestMenu()));
+                await Task.Delay(4000); // le temps d'une capture d'écran de l'extérieur
                 _search.Hide();
             }
             catch (Exception ex) { log.AppendLine("Recherche : ERREUR " + ex.Message); }
@@ -402,6 +416,14 @@ public partial class App : Application
     public void RefreshWallpaper() => _desktop?.ReloadWallpaper();
 
     public void ShowWindowsTaskbarAndQuit() => Quit();
+
+    /// <summary>Relance MonBureau (après un changement de langue).</summary>
+    public void Restart()
+    {
+        if (Environment.ProcessPath is string exe)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--relance") { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory });
+        Quit();
+    }
 
     public void Quit()
     {

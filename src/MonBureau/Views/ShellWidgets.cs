@@ -101,7 +101,7 @@ public sealed class SoundWidget : Widget
         _glyph = Glyph(VolumeGlyph, 18);
         var mute = new Button
         {
-            Style = (Style)Application.Current.Resources["Flat"], Width = 42, Height = 42, ToolTip = "Couper / remettre le son",
+            Style = (Style)Application.Current.Resources["Flat"], Width = 42, Height = 42, ToolTip = T("Couper / remettre le son"),
             Content = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)), Child = _glyph },
         };
         mute.Click += (_, _) => { _muted = !_muted; CoreAudio.SetMute(_muted); Show(); };
@@ -235,14 +235,14 @@ public sealed class NetworkWidget : Widget
                 if (p == null) return ("Pas de réseau", "Hors ligne", "", false);
                 var level = p.GetNetworkConnectivityLevel();
                 bool internet = level == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
-                string st = internet ? "Connecté à Internet" : "Connecté, sans Internet";
+                string st = internet ? T("Connecté à Internet") : T("Connecté, sans Internet");
                 if (p.IsWlanConnectionProfile)
                 {
                     byte bars = p.GetSignalBars() ?? 4;
                     string g = bars <= 1 ? "" : bars == 2 ? "" : bars == 3 ? "" : "";
                     return (p.WlanConnectionProfileDetails?.GetConnectedSsid() ?? p.ProfileName, st, g, internet);
                 }
-                return (p.ProfileName is { Length: > 0 } n ? n : "Ethernet", st + " · câble", "", internet);
+                return (p.ProfileName is { Length: > 0 } n ? n : "Ethernet", st + " · " + T("câble"), "", internet);
             }
             catch { return ("Réseau", "État inconnu", "", false); }
         });
@@ -283,9 +283,9 @@ public sealed class NetworkWidget : Widget
 
     private static string Speed(double bytesPerSec) => bytesPerSec switch
     {
-        >= 1_000_000 => $"{bytesPerSec / 1_000_000:0.0} Mo/s",
-        >= 1_000 => $"{bytesPerSec / 1_000:0} ko/s",
-        _ => $"{bytesPerSec:0} o/s",
+        >= 1_000_000 => T("{0:0.0} Mo/s", bytesPerSec / 1_000_000),
+        >= 1_000 => T("{0:0} ko/s", bytesPerSec / 1_000),
+        _ => T("{0:0} o/s", bytesPerSec),
     };
 
     public override FrameworkElement Build()

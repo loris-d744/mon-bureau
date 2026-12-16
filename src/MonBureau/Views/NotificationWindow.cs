@@ -40,11 +40,11 @@ public sealed class NotificationWindow : Window
         ShowActivated = true;
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         Foreground = Brushes.White;
-        Title = "MonBureau — notifications";
+        Title = T("MonBureau — notifications");
 
-        var fr = new CultureInfo("fr-FR");
+        var fr = L.Culture;
         var today = DateTime.Today.ToString("dddd d MMMM", fr);
-        var title = new TextBlock { Text = "Notifications", FontSize = 19, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = T("Notifications"), FontSize = 19, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         _count = new TextBlock { FontSize = 13, Opacity = 0.6, Margin = new Thickness(8, 3, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         var date = new TextBlock { Text = char.ToUpper(today[0]) + today[1..], FontSize = 13, Opacity = 0.65, Margin = new Thickness(0, 2, 0, 0) };
         var clear = SmallButton("", "Tout effacer", Notifications.ClearAll);
@@ -164,7 +164,7 @@ public sealed class NotificationWindow : Window
                 Children =
                 {
                     new TextBlock { Text = "", FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 30, Opacity = 0.45, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = "Aucune notification", FontSize = 15, Opacity = 0.65, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = T("Aucune notification"), FontSize = 15, Opacity = 0.65, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center },
                 },
             });
         }
@@ -178,7 +178,7 @@ public sealed class NotificationWindow : Window
         {
             var hint = new TextBlock
             {
-                Text = "Les notifications des autres applis apparaissent ici si Windows autorise MonBureau à les lire (Paramètres > Confidentialité > Notifications).",
+                Text = T("Les notifications des autres applis apparaissent ici si Windows autorise MonBureau à les lire (Paramètres > Confidentialité > Notifications)."),
                 FontSize = 12, Opacity = 0.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 14, 8, 0),
             };
             _list.Children.Add(hint);

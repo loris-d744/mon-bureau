@@ -252,7 +252,7 @@ public sealed class WeatherWidget : Widget
                 using var gd = JsonDocument.Parse(geo);
                 if (!gd.RootElement.TryGetProperty("results", out var res) || res.GetArrayLength() == 0)
                 {
-                    _error = $"Ville « {City} » introuvable.";
+                    _error = T("Ville « {0} » introuvable.", City);
                     Invalidate();
                     return;
                 }
@@ -301,7 +301,7 @@ public sealed class WeatherWidget : Widget
 
     public override IEnumerable<MenuItem> MenuItems()
     {
-        var m = new MenuItem { Header = "Changer de ville…" };
+        var m = new MenuItem { Header = T("Changer de ville…") };
         m.Click += (_, _) => { _asking = true; Invalidate(); };
         yield return m;
     }
@@ -330,7 +330,7 @@ public sealed class WeatherWidget : Widget
         int count = Size == "m" ? Fit(Room.Width - 160, 62, 1, 6) : Fit(Room.Height - 150, 27, 1, 6);
         bool narrow = Room.Width < 260;
         var days = _days.Skip(1).Take(count).ToList();
-        var fr = new CultureInfo("fr-FR");
+        var fr = L.Culture;
         if (Size == "m")
         {
             var row = new Grid();
@@ -396,7 +396,7 @@ public sealed class WeatherWidget : Widget
             _ = LoadAsync();
         }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Ok(); e.Handled = true; } };
-        var ok = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = "OK", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var ok = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = T("OK"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         ok.Click += (_, _) => Ok();
         box.Loaded += (_, _) => box.Focus();
         return new StackPanel
@@ -427,7 +427,7 @@ public sealed class CalendarWidget : Widget
         _timer.Start();
     }
 
-    private static readonly CultureInfo Fr = new("fr-FR");
+    private static CultureInfo Fr => L.Culture;
     private static string Cap(string s) => char.ToUpper(s[0]) + s[1..];
 
     public override FrameworkElement Build()
@@ -463,11 +463,20 @@ public sealed class CalendarWidget : Widget
         return row;
     }
 
+    /// <summary>Initiale du jour dans la langue choisie (L, M, M… ; Mo, Tu… ; 一, 二… ; Пн, Вт…).</summary>
+    private static string DayLetter(int dayOfWeek)
+    {
+        string s = Fr.DateTimeFormat.ShortestDayNames[dayOfWeek];
+        if (L.Code == "fr") s = s[..1];
+        if (L.Code == "zh" && s.Length > 1) s = s[^1..];
+        return Fr.TextInfo.ToTitleCase(s);
+    }
+
     /// <summary>Grille du mois (semaines du lundi au dimanche), aujourd'hui entouré.</summary>
     private static FrameworkElement Month(DateTime today, double font, double cell)
     {
         var g = new UniformGrid7(cell);
-        foreach (var d in new[] { "L", "M", "M", "J", "V", "S", "D" })
+        foreach (var d in Enumerable.Range(1, 7).Select(i => DayLetter(i % 7)))
         {
             var t = Text(d, font - 1, FontWeights.SemiBold, Dim);
             t.HorizontalAlignment = HorizontalAlignment.Center;
@@ -529,13 +538,13 @@ public sealed class SystemWidget : Widget
         if (GlobalMemoryStatusEx(ref m))
         {
             _ram = m.dwMemoryLoad / 100.0;
-            _ramText = $"{(m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0:0.0} / {m.ullTotalPhys / 1073741824.0:0} Go";
+            _ramText = T("{0:0.0} / {1:0} Go", (m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0, m.ullTotalPhys / 1073741824.0);
         }
         try
         {
             var d = new DriveInfo("C");
             _disk = 1 - (double)d.AvailableFreeSpace / d.TotalSize;
-            _diskText = $"{d.AvailableFreeSpace / 1073741824.0:0} Go libres";
+            _diskText = T("{0:0} Go libres", d.AvailableFreeSpace / 1073741824.0);
         }
         catch { }
     }
@@ -593,8 +602,8 @@ public sealed class SystemWidget : Widget
         {
             var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
             panel.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), Margin = new Thickness(0, 4, 0, 10) });
-            panel.Children.Add(Text($"Allumé depuis {(up.Days > 0 ? $"{up.Days} j " : "")}{up.Hours} h {up.Minutes:00}", 13, brush: Dim));
-            panel.Children.Add(Text($"Processeur à {Environment.ProcessorCount} cœurs logiques", 13, brush: Dim));
+            panel.Children.Add(Text(up.Days > 0 ? T("Allumé depuis {0} j {1} h {2:00}", up.Days, up.Hours, up.Minutes) : T("Allumé depuis {0} h {1:00}", up.Hours, up.Minutes), 13, brush: Dim));
+            panel.Children.Add(Text(T("Processeur à {0} cœurs logiques", Environment.ProcessorCount), 13, brush: Dim));
         }
         return panel;
     }

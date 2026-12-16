@@ -284,7 +284,7 @@ public partial class DesktopWindow
         cfg.H = size.Height;
         if (FindFreeSpot(size, PreferredSpot(size), null) is not Point p)
         {
-            MessageBox.Show(this, "Il n'y a plus de place libre pour ce widget.\nRetire ou réduis un widget, puis réessaie.", "MonBureau");
+            MessageBox.Show(this, T("Il n'y a plus de place libre pour ce widget.\nRetire ou réduis un widget, puis réessaie."), "MonBureau");
             return;
         }
         cfg.X = p.X;
@@ -323,7 +323,7 @@ public partial class DesktopWindow
             if (FindFreeSpot(target, Center(r), h) is Point p) { x = p.X; y = p.Y; }
             else
             {
-                MessageBox.Show(this, "Pas assez de place pour agrandir ce widget ici.", "MonBureau");
+                MessageBox.Show(this, T("Pas assez de place pour agrandir ce widget ici."), "MonBureau");
                 return;
             }
         }
@@ -370,7 +370,7 @@ public partial class DesktopWindow
         var menu = h.ContextMenu!;
         menu.Items.Clear();
         var kind = Widget.KindOf(h.Config.Type)!;
-        var sizeMenu = new MenuItem { Header = "Taille" };
+        var sizeMenu = new MenuItem { Header = T("Taille") };
         foreach (var (code, label) in new[] { ("s", "Petite"), ("m", "Moyenne (en largeur)"), ("t", "Haute (en hauteur)"), ("l", "Grande") })
         {
             if (!kind.Sizes.Contains(code)) continue;
@@ -379,14 +379,14 @@ public partial class DesktopWindow
             item.Click += (_, _) => Resize(h, code);
             sizeMenu.Items.Add(item);
         }
-        sizeMenu.Items.Add(new MenuItem { Header = "Ou tire les bords du widget (Disposer les widgets)", IsEnabled = false });
+        sizeMenu.Items.Add(new MenuItem { Header = T("Ou tire les bords du widget (Disposer les widgets)"), IsEnabled = false });
         menu.Items.Add(sizeMenu);
         foreach (var extra in h.Widget.MenuItems()) menu.Items.Add(extra);
         menu.Items.Add(new Separator());
         var arrange = new MenuItem { Header = _editing ? "Terminer la disposition" : "Disposer les widgets" };
         arrange.Click += (_, _) => { if (_editing) StopEditing(); else StartEditing(); };
         menu.Items.Add(arrange);
-        var remove = new MenuItem { Header = "Retirer le widget" };
+        var remove = new MenuItem { Header = T("Retirer le widget") };
         remove.Click += (_, _) => RemoveWidget(h);
         menu.Items.Add(remove);
     }
@@ -549,11 +549,11 @@ public partial class DesktopWindow
             card.Click += (_, _) => { CloseGallery(); AddWidget(kind); };
             cards.Children.Add(card);
         }
-        var close = new Button { Style = (Style)FindResource("GlassButton"), Padding = new Thickness(14, 10, 14, 10), HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Fermer (Échap)" };
+        var close = new Button { Style = (Style)FindResource("GlassButton"), Padding = new Thickness(14, 10, 14, 10), HorizontalAlignment = HorizontalAlignment.Right, ToolTip = T("Fermer (Échap)") };
         close.Content = new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15 };
         close.Click += (_, _) => CloseGallery();
         var head = new Grid { Margin = new Thickness(8, 0, 8, 16) };
-        head.Children.Add(new TextBlock { Text = "Ajouter un widget", FontSize = 26, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = T("Ajouter un widget"), FontSize = 26, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         head.Children.Add(close);
         var glass = new Glass { CornerRadius = 32, Tint = 1.6, Body = new StackPanel { Margin = new Thickness(28), Children = { head, cards } } };
         var panel = new Grid

@@ -125,6 +125,17 @@ public static class WindowTracker
     }
 
     public static bool IsMinimized(IntPtr hwnd) => IsIconic(hwnd);
+    public static bool IsAlive(IntPtr hwnd) => IsWindow(hwnd) && IsWindowVisible(hwnd);
+
+    /// <summary>Titre de la fenêtre.</summary>
+    public static string TitleOf(IntPtr hwnd)
+    {
+        int n = GetWindowTextLength(hwnd);
+        if (n <= 0) return "";
+        var sb = new StringBuilder(n + 1);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
     public static bool IsMaximized(IntPtr hwnd) => IsZoomed(hwnd);
 
     public static void Minimize(IntPtr hwnd) => ShowWindow(hwnd, SW_MINIMIZE);

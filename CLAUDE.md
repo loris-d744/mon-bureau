@@ -29,6 +29,10 @@ dans les coins, widgets, heure, recherche, panneau applis et jeux, menu de jeux 
   - `Services/Library.cs` : applis, jeux et dock (pas de doublons ; `FindApp` relie une fenêtre à son appli).
   - `Services/Settings.cs` : réglages enregistrés dans `%APPDATA%\MonBureau\settings.json`.
   - `App.xaml.cs`, `App.Showcase.cs` : démarrage et modes en ligne de commande.
+  - `Lang/{en,zh,ru}.json` + `Services/L.cs` : traductions, rangées par texte français. Les textes fixes
+    sont traduits tout seuls à l'affichage ; ceux avec des nombres passent par `T("… {0} …", n)`.
+  - `Services/Updater.cs` : mises à jour depuis les Releases GitHub. Pour tester : lancer la copie de debug avec
+    la variable d'environnement `MONBUREAU_VERSION_TEST=1.0` (vérifie au bout de 5 s et installe la dernière version).
 - `release/` : modèles du zip (LISEZ-MOI, scripts `.cmd` d'installation, de désinstallation et de secours).
 - `scripts/creer-release.ps1` : construit le zip dans `artifacts/`.
 - `docs/captures/` : captures d'écran du README.
@@ -60,6 +64,6 @@ dans les coins, widgets, heure, recherche, panneau applis et jeux, menu de jeux 
 
 ## Où on en est
 
-- Dernière version publiée : **v1.02** (Dynamic Island, notifications, widgets redimensionnables, mémoire allégée).
+- Dernière version publiée : **v1.1** (langues, mises à jour automatiques, aperçu des fenêtres, clic droit dans la recherche).
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).

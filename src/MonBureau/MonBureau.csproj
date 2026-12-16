@@ -11,8 +11,8 @@
     <AssemblyName>MonBureau</AssemblyName>
     <RootNamespace>MonBureau</RootNamespace>
     <Product>MonBureau</Product>
-    <Version>1.0.2</Version>
-    <InformationalVersion>1.02</InformationalVersion>
+    <Version>1.1.0</Version>
+    <InformationalVersion>1.1</InformationalVersion>
     <Company>MonBureau</Company>
     <Description>MonBureau - un bureau Windows épuré et moderne</Description>
     <ApplicationIcon>Assets\MonBureau.ico</ApplicationIcon>
@@ -22,6 +22,10 @@
 
   <ItemGroup>
     <PackageReference Include="ManagedShell" Version="0.0.379" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="MonBureau.Lang.%(Filename).json" />
   </ItemGroup>
 
 </Project>

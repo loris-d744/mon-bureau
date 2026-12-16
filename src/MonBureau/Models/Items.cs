@@ -99,25 +99,25 @@ public sealed class GameItem : Observable
 
     public string PlatformLabel => Platform switch
     {
-        Platform.NonOfficiel => "Non officiel",
-        Platform.Autre => IsManual ? "Ajouté" : "Autre",
+        Platform.NonOfficiel => T("Non officiel"),
+        Platform.Autre => IsManual ? T("Ajouté") : T("Autre"),
         _ => Platform.ToString(),
-    } + (IsModded ? " · moddé" : "");
-    public string PlaytimeLabel => PlaytimeMinutes <= 0 ? "Pas de temps de jeu"
+    } + (IsModded ? " · " + T("moddé") : "");
+    public string PlaytimeLabel => PlaytimeMinutes <= 0 ? T("Pas de temps de jeu")
         : PlaytimeMinutes < 60 ? $"{PlaytimeMinutes} min" : $"{PlaytimeMinutes / 60} h";
 
     public string LastPlayedLabel
     {
         get
         {
-            if (LastPlayed is not DateTime d) return "Jamais lancé";
+            if (LastPlayed is not DateTime d) return T("Jamais lancé");
             var days = (DateTime.Now.Date - d.Date).Days;
             return days switch
             {
-                0 => "Joué aujourd'hui",
-                1 => "Joué hier",
-                < 30 => $"Joué il y a {days} jours",
-                _ => $"Joué le {d:dd/MM/yyyy}"
+                0 => T("Joué aujourd'hui"),
+                1 => T("Joué hier"),
+                < 30 => T("Joué il y a {0} jours", days),
+                _ => T("Joué le {0}", d.ToString("d", Culture))
             };
         }
     }

@@ -101,7 +101,7 @@ public partial class DesktopWindow : Window
     {
         var now = DateTime.Now;
         ClockText.Text = now.ToString(ClockPattern, CultureInfo.InvariantCulture);
-        var date = now.ToString("dddd d MMMM", new CultureInfo("fr-FR"));
+        var date = now.ToString("dddd d MMMM", L.Culture);
         DateText.Text = char.ToUpper(date[0]) + date[1..];
 
         CheckLiveWallpaper();
@@ -341,7 +341,7 @@ public partial class DesktopWindow : Window
         if (Item<GameItem>(sender) is not GameItem g) return;
         var dlg = new OpenFileDialog
         {
-            Title = $"Choisis une cover pour « {g.Name} » (idéalement en portrait, 600×900)",
+            Title = T("Choisis une cover pour « {0} » (idéalement en portrait, 600×900)", g.Name),
             Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp",
         };
         if (dlg.ShowDialog(this) == true) Lib.SetCover(g, dlg.FileName);
@@ -362,7 +362,7 @@ public partial class DesktopWindow : Window
     private void GameRemove_Click(object sender, RoutedEventArgs e)
     {
         if (Item<GameItem>(sender) is GameItem g && g.IsManual &&
-            MessageBox.Show(this, $"Retirer « {g.Name} » de MonBureau ?\n(Le jeu n'est pas supprimé du disque.)", "MonBureau",
+            MessageBox.Show(this, T("Retirer « {0} » de MonBureau ?\n(Le jeu n'est pas supprimé du disque.)", g.Name), "MonBureau",
                 MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             Lib.RemoveManualGame(g.Id);
     }

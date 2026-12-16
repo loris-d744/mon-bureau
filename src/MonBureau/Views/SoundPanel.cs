@@ -164,7 +164,7 @@ internal sealed class SoundPanel
             _rows.Clear();
             _mixer.Children.Clear();
             if (apps.Count == 0)
-                _mixer.Children.Add(new TextBlock { Text = "Aucune appli ne joue de son pour l'instant.", FontSize = 13, Foreground = Dim, Margin = new Thickness(2, 2, 0, 6) });
+                _mixer.Children.Add(new TextBlock { Text = T("Aucune appli ne joue de son pour l'instant."), FontSize = 13, Foreground = Dim, Margin = new Thickness(2, 2, 0, 6) });
             foreach (var a in apps) _mixer.Children.Add(AppRow(a));
         }
         else
@@ -186,7 +186,7 @@ internal sealed class SoundPanel
         if (img != null) icon = new Image { Source = img, Width = 26, Height = 26 };
         else icon = new TextBlock { Text = app.IsSystem ? "" : "", FontFamily = Icons, FontSize = 18, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var iconBox = new Grid { Width = 26, Height = 26, Children = { icon } };
-        var mute = RoundButton(iconBox, "Couper / remettre le son de " + app.Name, () => { });
+        var mute = RoundButton(iconBox, T("Couper / remettre le son de {0}", app.Name), () => { });
 
         var name = new TextBlock { Text = app.Name, FontSize = 12, Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0) };
         var slider = new VolumeSlider { Margin = new Thickness(12, 0, 4, 0), Height = 22 };

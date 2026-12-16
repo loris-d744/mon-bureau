@@ -20,7 +20,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **MonBureau-v1.02.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **MonBureau-v1.1.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer MonBureau**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -34,6 +34,22 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 `LISEZ-MOI.txt` du zip.
 
 ---
+
+## Nouveau dans la v1.1
+
+- **En anglais, chinois et russe** : MonBureau suit la langue de Windows, ou celle choisie dans
+  **Paramètres > Général > Langue** (français, English, 中文, Русский).
+- **Mises à jour automatiques** : MonBureau regarde de temps en temps s'il existe une nouvelle version ici,
+  la télécharge, vérifie qu'elle est intacte et l'installe tout seul (jamais pendant un jeu en plein écran).
+  Désactivable dans **Paramètres > Général**, avec un bouton **Rechercher maintenant**.
+- **Aperçu des fenêtres dans le dock** : passe la souris sur une icône pour voir ses fenêtres ouvertes en direct.
+  Au-delà de 3 fenêtres, elles s'affichent en petits volets. Clic pour y aller, clic molette pour fermer.
+- **Clic droit dans la recherche** (touche Windows) : ouvrir, exécuter en tant qu'administrateur,
+  ouvrir l'emplacement du fichier, ajouter ou retirer du dock et de Mes applis, copier le chemin, désinstaller.
+- **Toutes les notifications en haut à droite**, en verre liquide comme le reste : celles des applis
+  remplacent la bulle de Windows en bas à droite.
+- Le volet des notifications ne sort plus quand la souris passe dans le coin : seulement avec la **cloche**
+  du petit dock.
 
 ## Nouveau dans la v1.02
 
@@ -52,8 +68,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 
 <img src="docs/captures/notifications.jpg" alt="Le volet des notifications" width="300" align="right">
 
-- Un volet en verre liquide, collé au bord droit, qui sort du coin en haut à droite
-  (souris dans le coin, ou la cloche du petit dock).
+- Un volet en verre liquide, collé au bord droit, qui s'ouvre avec la cloche du petit dock.
 - Les notifications des applis Windows, rangées par appli, et celles de MonBureau (nouveau jeu installé, minuteur…).
 - On les efface une par une ou toutes d'un coup.
 
@@ -149,15 +164,15 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ## Où on en est
 
-**Version 1.02** : Dynamic Island, volet des notifications, widgets à la taille voulue et nouveaux widgets,
-paramètres à onglets, et un MonBureau bien plus léger. MonBureau sert au quotidien sur le PC de son auteur
+**Version 1.1** : MonBureau en anglais, chinois et russe, mises à jour automatiques, aperçu des fenêtres
+dans le dock, clic droit dans la recherche et notifications en haut à droite. (La v1.02 avait apporté la
+Dynamic Island, le volet des notifications, les widgets à la taille voulue et un MonBureau bien plus léger.) MonBureau sert au quotidien sur le PC de son auteur
 (Windows 11, écran ultra-large 3440×1440) : dock, petits docks, île, notifications, widgets, recherche,
 menu de jeux, réglages rapides et son sont complets.
 
 ### Limites connues
 
 - **Un seul écran** : MonBureau s'affiche sur l'écran principal ; les autres écrans gardent le bureau Windows.
-- **Interface en français uniquement.**
 - **Pas encore signé** : d'où l'avertissement de Windows à la première installation.
 - **Mode avion** : la tuile coupe le Wi-Fi et le Bluetooth plutôt que d'activer le mode avion officiel de Windows.
 - **Changement de sortie audio** : il passe par la même interface que les paramètres son de Windows,
@@ -170,10 +185,9 @@ menu de jeux, réglages rapides et son sont complets.
 ### À venir
 
 - Plusieurs écrans (un dock par écran).
-- Mises à jour automatiques et installateur signé (plus d'avertissement de Windows).
+- Installateur signé (plus d'avertissement de Windows).
 - Liste des réseaux Wi-Fi directement dans les réglages rapides.
 - Rendez-vous du calendrier dans le widget Calendrier.
-- Interface en anglais.
 - Widget de raccourcis de dossiers.
 - Thème clair.
 
@@ -186,7 +200,8 @@ Une idée, un bug ? Ouvre une [issue](../../issues).
 Tout reste sur ton PC. Les réglages sont dans `%APPDATA%\MonBureau\settings.json` (ta clé API Steam y est gardée
 si tu en mets une, jamais ailleurs) et le cache des images dans `%LOCALAPPDATA%\MonBureau`.
 MonBureau ne contacte que Steam (covers des jeux, et ta bibliothèque si tu lui donnes une clé API)
-et Open-Meteo pour le widget Météo (seulement la ville choisie). Le widget Consommation IA lit les journaux
+et Open-Meteo pour le widget Météo (seulement la ville choisie), ainsi que la page GitHub du projet
+pour savoir s'il existe une nouvelle version (aucune donnée envoyée). Le widget Consommation IA lit les journaux
 de Claude Code et Codex sur ton PC ; si tu lui donnes une clé d'API, il ne l'envoie qu'au service concerné.
 
 ---

@@ -15,7 +15,7 @@ public partial class App
     private readonly DispatcherTimer _edges = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
     private IslandWindow? _island;
     private NotificationWindow? _notifs;
-    private int _islandDwell, _cornerDwell;
+    private int _islandDwell;
 
     private void StartEdges()
     {
@@ -31,7 +31,7 @@ public partial class App
         bool quiet = _bar?.FullScreenApp == true;
         var iv = TimeSpan.FromMilliseconds(quiet ? 600 : 120);
         if (_edges.Interval != iv) _edges.Interval = iv;
-        if (quiet || _desktop?.IsExpanded == true) { _islandDwell = _cornerDwell = 0; return; }
+        if (quiet || _desktop?.IsExpanded == true) { _islandDwell = 0; return; }
         int sw = GetSystemMetrics(SM_CXSCREEN);
         double dpi = _bar != null ? System.Windows.Media.VisualTreeHelper.GetDpi(_bar).DpiScaleX : 1;
 
@@ -45,9 +45,6 @@ public partial class App
             _island.Open();
         }
 
-        bool corner = top && c.X >= sw - 4;
-        _cornerDwell = t.NotifHotCorner && corner ? _cornerDwell + 1 : 0;
-        if (_cornerDwell == 2) OpenNotifications();
     }
 
     public void OpenNotifications()

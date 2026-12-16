@@ -44,10 +44,10 @@ public sealed class AiUsageWidget : Widget
 
     public override IEnumerable<MenuItem> MenuItems()
     {
-        var m = new MenuItem { Header = "Changer de source…" };
+        var m = new MenuItem { Header = T("Changer de source…") };
         m.Click += (_, _) => { _asking = true; Invalidate(); };
         yield return m;
-        var r = new MenuItem { Header = "Actualiser" };
+        var r = new MenuItem { Header = T("Actualiser") };
         r.Click += (_, _) => _ = LoadAsync();
         yield return r;
     }
@@ -68,10 +68,10 @@ public sealed class AiUsageWidget : Widget
         big.Children.Add(Text("tokens aujourd'hui", 13, brush: Dim));
         if (Size == "s")
         {
-            big.Children.Add(Text($"7 j : {AiUsage.Short(_report.Range(7).Total)}", 13, brush: Dim));
+            big.Children.Add(Text(T("7 j : {0}", AiUsage.Short(_report.Range(7).Total)), 13, brush: Dim));
             return big;
         }
-        if (_report.CostToday is double ct) big.Children.Add(Text($"{ct:0.00} $ aujourd'hui", 13, brush: Dim));
+        if (_report.CostToday is double ct) big.Children.Add(Text(T("{0:0.00} $ aujourd'hui", ct), 13, brush: Dim));
 
         // Plus le widget est large, plus on remonte dans le temps
         int span = Size == "m" ? Fit(Room.Width - 158, 27, 5, 30) : Fit(Room.Width - 8, 29, 5, 30);
@@ -89,9 +89,9 @@ public sealed class AiUsageWidget : Widget
         // Grand : détail du jour, 30 jours, modèles les plus utilisés
         var month = _report.Range(30);
         var details = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        details.Children.Add(Line("Entrée / sortie aujourd'hui", $"{AiUsage.Short(today.Input)} / {AiUsage.Short(today.Output)}"));
-        details.Children.Add(Line("Cache aujourd'hui (lu / écrit)", $"{AiUsage.Short(today.CacheRead)} / {AiUsage.Short(today.CacheWrite)}"));
-        details.Children.Add(Line("30 derniers jours", AiUsage.Short(month.Total) + (_report.CostMonth is double cm ? $" · {cm:0.00} $ ce mois" : "")));
+        details.Children.Add(Line(T("Entrée / sortie aujourd'hui"), $"{AiUsage.Short(today.Input)} / {AiUsage.Short(today.Output)}"));
+        details.Children.Add(Line(T("Cache aujourd'hui (lu / écrit)"), $"{AiUsage.Short(today.CacheRead)} / {AiUsage.Short(today.CacheWrite)}"));
+        details.Children.Add(Line(T("30 derniers jours"), AiUsage.Short(month.Total) + (_report.CostMonth is double cm ? " · " + T("{0:0.00} $ ce mois", cm) : "")));
         foreach (var (model, n) in _report.Models.OrderByDescending(kv => kv.Value).Take(Fit(Room.Height - 300, 22, 0, 8)))
             details.Children.Add(Line(model, AiUsage.Short(n)));
         return new StackPanel { Children = { big, new Border { Height = 10 }, chart, details } };
@@ -113,13 +113,13 @@ public sealed class AiUsageWidget : Widget
         var values = Enumerable.Range(0, days).Select(i => _report!.Day(DateTime.Today.AddDays(i - days + 1)).Total).ToList();
         double max = Math.Max(1, values.Max());
         var grid = new Grid { Height = height, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var fr = new CultureInfo("fr-FR");
+        var fr = L.Culture;
         for (int i = 0; i < days; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             var day = DateTime.Today.AddDays(i - days + 1);
             double h = Math.Max(3, (height - 20) * values[i] / max);
-            var col = new DockPanel { Margin = new Thickness(3, 0, 3, 0), ToolTip = $"{day:dddd d MMMM} : {AiUsage.Short(values[i])} tokens" };
+            var col = new DockPanel { Margin = new Thickness(3, 0, 3, 0), ToolTip = day.ToString("dddd d MMMM", L.Culture) + " : " + T("{0} tokens", AiUsage.Short(values[i])) };
             var label = Text(day.ToString("ddd", fr)[..1].ToUpper(), 11, brush: Dim);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             DockPanel.SetDock(label, Dock.Bottom);
@@ -140,7 +140,7 @@ public sealed class AiUsageWidget : Widget
         var p = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name } };
         p.Children.Add(Text($"{_report!.CostToday ?? 0:0.00} $", Size == "s" ? 40 : 46, FontWeights.Light));
         p.Children.Add(Text("dépensés aujourd'hui", 13, brush: Dim));
-        if (_report.CostMonth is double m) p.Children.Add(Text($"Ce mois : {m:0.00} $" + (_report.Limit is double l ? $" / {l:0} $" : ""), 13, brush: Dim));
+        if (_report.CostMonth is double m) p.Children.Add(Text(T("Ce mois : {0:0.00} $", m) + (_report.Limit is double l ? $" / {l:0} $" : ""), 13, brush: Dim));
         return p;
     }
 
@@ -165,7 +165,7 @@ public sealed class AiUsageWidget : Widget
             if (id == picked) { keyRow.Visibility = needsKey ? Visibility.Visible : Visibility.Collapsed; hint.Text = keyHint + "\nLa clé reste sur ce PC (settings.json)."; }
             choices.Children.Add(rb);
         }
-        var ok = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = "OK", Padding = new Thickness(16, 5, 16, 5), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var ok = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = T("OK"), Padding = new Thickness(16, 5, 16, 5), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         ok.Click += (_, _) =>
         {
             bool needsKey = AiUsage.Sources.First(s => s.id == picked).needsKey;
@@ -213,7 +213,7 @@ public sealed class TimerWidget : Widget
             _running = false;
             _tick.Stop();
             SystemSounds.Asterisk.Play();
-            Notifications.Post("Minuteur terminé", $"{(int)_total.TotalMinutes} minute{(_total.TotalMinutes >= 2 ? "s" : "")} écoulée{(_total.TotalMinutes >= 2 ? "s" : "")}.", "", "Minuteur");
+            Notifications.Post(T("Minuteur terminé"), _total.TotalMinutes >= 2 ? T("{0} minutes écoulées.", (int)_total.TotalMinutes) : T("{0} minute écoulée.", (int)_total.TotalMinutes), "", T("Minuteur"));
             _left = _total;
         }
         Invalidate();
@@ -255,7 +255,7 @@ public sealed class TimerWidget : Widget
                 {
                     CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 4),
                     Background = Math.Abs(_total.TotalMinutes - m) < 0.1 ? (Brush)Application.Current.Resources["AccentSoft"] : new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255)),
-                    Child = Text($"{m} min", 13),
+                    Child = Text(T("{0} min", m), 13),
                 },
             };
             b.Click += (_, _) => SetMinutes(m);
@@ -329,7 +329,7 @@ public sealed class WorldClockWidget : Widget
 
     public override IEnumerable<MenuItem> MenuItems()
     {
-        var menu = new MenuItem { Header = "Villes" };
+        var menu = new MenuItem { Header = T("Villes") };
         foreach (var (city, _) in Cities)
         {
             var item = new MenuItem { Header = city, IsCheckable = true, IsChecked = Chosen.Contains(city), StaysOpenOnClick = true };
@@ -362,8 +362,8 @@ public sealed class WorldClockWidget : Widget
             try { tz = TimeZoneInfo.FindSystemTimeZoneById(zone); } catch { continue; }
             var t = TimeZoneInfo.ConvertTimeFromUtc(now, tz);
             var diff = (t - local).TotalHours;
-            string offset = Math.Abs(diff) < 0.1 ? "Ici" : (diff > 0 ? "+" : "−") + Math.Abs(Math.Round(diff, 1)).ToString(CultureInfo.GetCultureInfo("fr-FR")) + " h";
-            string day = t.Date == local.Date ? "" : t.Date > local.Date ? " · demain" : " · hier";
+            string offset = Math.Abs(diff) < 0.1 ? "Ici" : (diff > 0 ? "+" : "−") + Math.Abs(Math.Round(diff, 1)).ToString(L.Culture) + " h";
+            string day = t.Date == local.Date ? "" : t.Date > local.Date ? " · " + T("demain") : " · " + T("hier");
             bool night = t.Hour < 7 || t.Hour >= 20;
             if (Size == "m")
             {
@@ -414,7 +414,7 @@ public sealed class CountdownWidget : Widget
 
     public override IEnumerable<MenuItem> MenuItems()
     {
-        var m = new MenuItem { Header = "Changer l'événement…" };
+        var m = new MenuItem { Header = T("Changer l'événement…") };
         m.Click += (_, _) => Ask();
         yield return m;
     }
@@ -425,7 +425,7 @@ public sealed class CountdownWidget : Widget
         if (title == null) return;
         var date = InputWindow.Ask(null, "Compte à rebours", "Date (jj/mm/aaaa) :", Date?.ToString("dd/MM/yyyy") ?? DateTime.Today.AddDays(30).ToString("dd/MM/yyyy"));
         if (date == null) return;
-        if (!DateTime.TryParse(date, CultureInfo.GetCultureInfo("fr-FR"), DateTimeStyles.None, out var d)) { MessageBox.Show("Cette date n'est pas reconnue. Exemple : 24/12/2026", "MonBureau"); return; }
+        if (!DateTime.TryParse(date, L.Culture, DateTimeStyles.None, out var d)) { MessageBox.Show(T("Cette date n'est pas reconnue. Exemple : 24/12/2026"), "MonBureau"); return; }
         Config.Data["title"] = title.Trim().Length > 0 ? title.Trim() : "Événement";
         Config.Data["date"] = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         SaveSettings();
@@ -436,19 +436,19 @@ public sealed class CountdownWidget : Widget
     {
         if (Date is not DateTime d)
         {
-            var b = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = "Choisir un événement…", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var b = new Button { Style = (Style)Application.Current.Resources["GlassButton"], Content = T("Choisir un événement…"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             b.Click += (_, _) => Ask();
             return new Grid { Children = { b } };
         }
         int days = (int)(d.Date - DateTime.Today).TotalDays;
         var p = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         p.Children.Add(Text(Title, 15, FontWeights.SemiBold, Accent));
-        p.Children.Add(Text(days switch { 0 => "Aujourd'hui !", < 0 => $"il y a {-days} j", _ => $"J-{days}" }, Size == "s" ? 46 : 56, FontWeights.Light));
-        p.Children.Add(Text(d.ToString("dddd d MMMM yyyy", new CultureInfo("fr-FR")), 13, brush: Dim));
+        p.Children.Add(Text(days switch { 0 => T("Aujourd'hui !"), < 0 => T("il y a {0} j", -days), _ => T("J-{0}", days) }, Size == "s" ? 46 : 56, FontWeights.Light));
+        p.Children.Add(Text(d.ToString("dddd d MMMM yyyy", L.Culture), 13, brush: Dim));
         if (Size != "s" && days > 0)
         {
             var hours = d.Date - DateTime.Now;
-            p.Children.Add(Text($"{(int)hours.TotalHours} heures · {(int)(days / 7)} semaine{(days >= 14 ? "s" : "")}", 13, brush: Dim));
+            p.Children.Add(Text(T("{0} heures", (int)hours.TotalHours) + " · " + (days >= 14 ? T("{0} semaines", (int)(days / 7)) : T("{0} semaine", (int)(days / 7))), 13, brush: Dim));
         }
         return p;
     }
@@ -504,7 +504,7 @@ public sealed class ClipboardWidget : Widget
 
     public override IEnumerable<MenuItem> MenuItems()
     {
-        var m = new MenuItem { Header = "Effacer l'historique" };
+        var m = new MenuItem { Header = T("Effacer l'historique") };
         m.Click += (_, _) => { History.Clear(); Copied?.Invoke(); };
         yield return m;
     }
@@ -516,7 +516,7 @@ public sealed class ClipboardWidget : Widget
         p.Children.Add(Text("Presse-papiers", 14, FontWeights.SemiBold, Dim));
         if (History.Count == 0)
         {
-            p.Children.Add(new TextBlock { Text = "Copie du texte (Ctrl + C) : il apparaît ici.", FontSize = 13, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+            p.Children.Add(new TextBlock { Text = T("Copie du texte (Ctrl + C) : il apparaît ici."), FontSize = 13, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
             return p;
         }
         foreach (var t in History.Take(max))
@@ -524,7 +524,7 @@ public sealed class ClipboardWidget : Widget
             var one = t.Replace("\r", "").Replace('\n', ' ').Trim();
             var b = new Button
             {
-                Style = (Style)Application.Current.Resources["Flat"], HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0), ToolTip = "Cliquer pour recopier",
+                Style = (Style)Application.Current.Resources["Flat"], HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0), ToolTip = T("Cliquer pour recopier"),
                 Content = new Border
                 {
                     CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Background = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255)),

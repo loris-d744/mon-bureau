@@ -165,7 +165,7 @@ public partial class BarWindow
         _bellCount!.Text = n > 9 ? "9+" : n.ToString();
         _bellBadge!.Background = (Brush)FindResource("Accent");
         _bellBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _bellButton.ToolTip = n > 0 ? $"Notifications : {n} nouvelle{(n > 1 ? "s" : "")}" : "Notifications";
+        _bellButton.ToolTip = n > 0 ? (n > 1 ? T("Notifications : {0} nouvelles", n) : T("Notifications : {0} nouvelle", n)) : T("Notifications");
     }
 
     // ------------------------------------------------------------ mise à jour (toutes les 0,5 s)
@@ -175,7 +175,7 @@ public partial class BarWindow
         if (_soundGlyph != null && _sound != null)
         {
             _soundGlyph.Text = _sound.VolumeGlyph;
-            _soundButton!.ToolTip = "Son : " + _sound.Level;
+            _soundButton!.ToolTip = T("Son : ") + _sound.Level;
         }
         if (_netGlyph != null && _network != null)
         {
@@ -187,7 +187,7 @@ public partial class BarWindow
         {
             var hkl = CurrentLayout();
             _langText.Text = LangCode(hkl);
-            _langButton!.ToolTip = "Clavier : " + LangName(hkl) + "\nWindows + Espace pour changer";
+            _langButton!.ToolTip = T("Clavier : ") + LangName(hkl) + "\n" + T("Windows + Espace pour changer");
         }
         // La corbeille : pas besoin de la regarder deux fois par seconde
         if (_cornerTick++ % 4 == 0) UpdateBin();
@@ -342,7 +342,7 @@ public partial class BarWindow
     {
         var current = CurrentLayout();
         var panel = new StackPanel { Width = 300, Margin = new Thickness(14) };
-        panel.Children.Add(new TextBlock { Text = "Langue du clavier", FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255)), Margin = new Thickness(6, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = T("Langue du clavier"), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255)), Margin = new Thickness(6, 0, 0, 8) });
         foreach (var hkl in Layouts())
         {
             bool on = hkl == current;
@@ -393,7 +393,7 @@ public partial class BarWindow
         if (SHQueryRecycleBin(null, ref info) == 0) _binCount = info.i64NumItems;
         bool full = _binCount > 0;
         if (_binButton != null)
-            _binButton.ToolTip = full ? $"Corbeille : {_binCount} élément{(_binCount > 1 ? "s" : "")}" : "Corbeille (vide)";
+            _binButton.ToolTip = full ? (_binCount > 1 ? T("Corbeille : {0} éléments", _binCount) : T("Corbeille : {0} élément", _binCount)) : T("Corbeille (vide)");
         if (_binFull == full && _binImage?.Source != null) return;
         _binFull = full;
         if (_binImage != null) _binImage.Source = BinIcon(full);

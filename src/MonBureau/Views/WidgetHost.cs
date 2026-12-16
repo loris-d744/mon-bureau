@@ -65,7 +65,7 @@ public sealed class WidgetHost : Grid
         _remove = new Button
         {
             Style = (Style)Application.Current.Resources["Flat"], Width = 30, Height = 30, Margin = new Thickness(-9, -9, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Retirer le widget",
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ToolTip = T("Retirer le widget"),
             Visibility = Visibility.Collapsed,
             Content = new Border
             {
@@ -95,7 +95,7 @@ public sealed class WidgetHost : Grid
             Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, -9, -9),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3D, 0x48)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255)), BorderThickness = new Thickness(1),
-            Cursor = Cursors.SizeNWSE, ToolTip = "Tirer pour changer la taille (Maj : garder les proportions)", Visibility = Visibility.Collapsed,
+            Cursor = Cursors.SizeNWSE, ToolTip = T("Tirer pour changer la taille (Maj : garder les proportions)"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
         Drag(_edgeRight, width: true, height: false);
@@ -194,7 +194,7 @@ public sealed class WidgetHost : Grid
         _builtRoom = Widget.Room;
         FrameworkElement child;
         try { child = Widget.Build(); }
-        catch (Exception ex) { App.Log(ex); child = new TextBlock { Text = "Erreur du widget", Foreground = Brushes.White }; }
+        catch (Exception ex) { App.Log(ex); child = new TextBlock { Text = T("Erreur du widget"), Foreground = Brushes.White }; }
         _content.Child = child;
         // Nouvelle mise en page : elle apparaît en fondu, sans à-coup
         if (fade) child.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });

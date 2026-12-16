@@ -126,7 +126,7 @@ public partial class BarWindow
         if (!_shown) return;
 
         // Le dock reste tant que la souris est dessus, qu'un menu est ouvert ou que le panneau est déplié
-        bool busy = App.Current.PanelExpanded || _flyout?.IsOpen == true || AnyMenuOpen() || Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsMouseOver;
+        bool busy = App.Current.PanelExpanded || _preview?.IsOpen == true || _flyout?.IsOpen == true || AnyMenuOpen() || Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsMouseOver;
         bool near = c.Y >= dockTop - 24 * scale && c.X >= left - 60 * scale && c.X <= right + 60 * scale;
         if (busy || near)
         {
