@@ -407,6 +407,9 @@ public partial class BarWindow : Window
         if (sender is not FrameworkElement el || EntryOf(sender) is not DockEntry d || el.ContextMenu is not ContextMenu menu) return;
         menu.Items.Clear();
         foreach (var item in BuildMenu(d)) menu.Items.Add(item);
+        // Au-dessus de l'icône grossie par la loupe : sinon le bas du menu passe sous le dock et ne se clique pas
+        double icon = TryFindResource("DockIconSize") is double sz ? sz : 48;
+        menu.VerticalOffset = -(icon * (Math.Max(1.18, Theme.Current.Magnify) - 1) + 6);
     }
 
     private IEnumerable<Control> BuildMenu(DockEntry d)
@@ -452,6 +455,8 @@ public partial class BarWindow : Window
         yield return Item("Agrandir", "", () => wins.ForEach(WindowTracker.Maximize), wins.Any(w => !WindowTracker.IsMaximized(w)));
         yield return new Separator();
         yield return Item(wins.Count > 1 ? T("Fermer les {0} fenêtres", wins.Count) : T("Fermer la fenêtre"), "", () => wins.ForEach(WindowTracker.Close));
+        if (WindowTracker.CanKill(wins))
+            yield return Item("Terminer la tâche", "", () => WindowTracker.Kill(wins));
     }
 
     // ------------------------------------------------------------ dépliage (le panneau est dessiné par le bureau)

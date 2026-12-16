@@ -143,6 +143,54 @@ public static class WindowTracker
     public static void Restore(IntPtr hwnd) { ShowWindow(hwnd, SW_RESTORE); SetForegroundWindow(hwnd); }
     public static void Close(IntPtr hwnd) => PostMessage(hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
 
+    /// <summary>
+    /// Termine de force les programmes de ces fenêtres (comme « Fin de tâche » du Gestionnaire des tâches).
+    /// Les applis du Store sont hébergées par ApplicationFrameHost : on vise le vrai programme à l'intérieur.
+    /// Jamais l'Explorateur (il porte le bureau Windows) ni Nacre lui-même.
+    /// </summary>
+    public static void Kill(IEnumerable<IntPtr> windows)
+    {
+        var pids = new HashSet<uint>();
+        foreach (var w in windows)
+        {
+            GetWindowThreadProcessId(w, out uint pid);
+            if (NameOf(pid) == "applicationframehost")
+            {
+                uint inner = 0;
+                EnumChildWindows(w, (c, _) =>
+                {
+                    GetWindowThreadProcessId(c, out uint p);
+                    if (p != pid) { inner = p; return false; }
+                    return true;
+                }, IntPtr.Zero);
+                pid = inner;
+            }
+            if (pid != 0 && pid != Environment.ProcessId && NameOf(pid) is not ("explorer" or "applicationframehost" or "")) pids.Add(pid);
+        }
+        foreach (var pid in pids)
+        {
+            try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); p.Kill(); }
+            catch (Exception ex) { App.Log(ex); }
+        }
+    }
+
+    /// <summary>Peut-on terminer ces fenêtres (pas l'Explorateur) ?</summary>
+    public static bool CanKill(IEnumerable<IntPtr> windows) => windows.Any(w =>
+    {
+        GetWindowThreadProcessId(w, out uint pid);
+        return pid != Environment.ProcessId && NameOf(pid) is not ("explorer" or "");
+    });
+
+    private static string NameOf(uint pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); return p.ProcessName.ToLowerInvariant(); }
+        catch { return ""; }
+    }
+
+    private delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumChildProc fn, IntPtr lParam);
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool IsZoomed(IntPtr hWnd);
 

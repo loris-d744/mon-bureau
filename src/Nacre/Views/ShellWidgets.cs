@@ -383,7 +383,14 @@ public sealed class TrayWidget : Widget
             };
             cell.MouseLeave += (s, e) => { cell.Background = Brushes.Transparent; TrayHost.MouseLeave(icon); };
             cell.MouseMove += (s, e) => TrayHost.MouseMove(icon);
-            cell.MouseDown += (s, e) => { TrayHost.MouseDown(icon, e.ChangedButton); e.Handled = true; };
+            cell.MouseDown += (s, e) =>
+            {
+                // Clic droit : le volet reste ouvert pendant que l'appli affiche son menu
+                // (sinon il se ferme en même temps, et certaines applis referment aussitôt leur menu)
+                if (e.ChangedButton == MouseButton.Right) HoldFlyout(cell);
+                TrayHost.MouseDown(icon, e.ChangedButton);
+                e.Handled = true;
+            };
             cell.MouseUp += (s, e) => { TrayHost.MouseUp(icon, e.ChangedButton); e.Handled = true; };
             wrap.Children.Add(cell);
         }
@@ -396,4 +403,77 @@ public sealed class TrayWidget : Widget
     }
 
     public override void Dispose() => App.Current.Tray.Icons.CollectionChanged -= OnIcons;
+
+    private System.Windows.Threading.DispatcherTimer? _hold;
+
+    /// <summary>
+    /// Garde le volet ouvert tant que le menu de l'appli est là. Quand il se ferme : le volet reste
+    /// si la souris est dessus, sinon il se ferme aussi (comme sur Windows).
+    /// </summary>
+    private void HoldFlyout(FrameworkElement cell)
+    {
+        DependencyObject? d = cell;
+        while (d != null && d is not System.Windows.Controls.Primitives.Popup) d = LogicalTreeHelper.GetParent(d) ?? VisualTreeHelper.GetParent(d);
+        if (d is not System.Windows.Controls.Primitives.Popup popup) return;
+        popup.StaysOpen = true;
+        _hold?.Stop();
+        var start = DateTime.Now;
+        bool seen = false;
+        _hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _hold.Tick += (_, _) =>
+        {
+            if (!popup.IsOpen) { _hold!.Stop(); return; }
+            bool open = AppMenuOpen();
+            if (open) { seen = true; return; }
+            // Laisser à l'appli le temps d'ouvrir son menu. Pas de menu classique (Steam dessine le sien) :
+            // le volet se ferme, ces applis n'affichent leur menu qu'une fois le volet parti.
+            if (!seen && (DateTime.Now - start).TotalMilliseconds < 500) return;
+            _hold!.Stop();
+            if (seen && popup.Child is FrameworkElement root && root.IsVisible && MouseOver(root)) popup.StaysOpen = false;
+            else popup.IsOpen = false;
+        };
+        _hold.Start();
+    }
+
+    /// <summary>
+    /// Un menu d'appli est ouvert : menu classique de Windows, ou petite fenêtre « toujours devant » près de
+    /// la souris (Discord dessine son propre menu). Steam pose d'abord une fenêtre loin de l'icône et
+    /// n'affiche son menu qu'une fois le volet fermé : elle ne compte pas.
+    /// </summary>
+    private static bool AppMenuOpen()
+    {
+        var fg = Native.NativeMethods.GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        uint thread = Native.NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == Environment.ProcessId) return false;
+        var info = new GuiThreadInfo { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
+        if (GetGUIThreadInfo(thread, ref info) && (info.flags & 0x4 /* GUI_INMENUMODE */) != 0) return true;
+        if ((GetWindowLong(fg, -20 /* GWL_EXSTYLE */) & 0x8 /* WS_EX_TOPMOST */) == 0 || !GetWindowRect(fg, out var r)) return false;
+        Native.NativeMethods.GetCursorPos(out var p);
+        const int near = 400;
+        return r.Right - r.Left < 1200 && p.X > r.Left - near && p.X < r.Right + near && p.Y > r.Top - near && p.Y < r.Bottom + near;
+    }
+
+    private static bool MouseOver(FrameworkElement el)
+    {
+        Native.NativeMethods.GetCursorPos(out var p);
+        var tl = el.PointToScreen(new Point(0, 0));
+        var br = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
+        return p.X >= tl.X && p.X <= br.X && p.Y >= tl.Y && p.Y <= br.Y;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int cbSize; public uint flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public int left, top, right, bottom;
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int index);
+    private struct Rect32 { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out Rect32 rect);
 }
