@@ -97,7 +97,7 @@ public sealed class Settings
     public static string CacheFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MonBureau", "cache");
 
-    private static string FilePath => Path.Combine(Folder, "settings.json");
+    internal static string FilePath => Path.Combine(Folder, "settings.json");
 
     private static readonly JsonSerializerOptions Options = new()
     {

@@ -73,7 +73,14 @@ public partial class App : Application
             return;
         }
 
+        bool firstRun = !File.Exists(Settings.FilePath);
         Settings = Settings.Load();
+        // Première installation : MonBureau remplace la barre des tâches, il démarre donc avec Windows
+        // (désactivable dans les paramètres). Le chemin est remis à jour à chaque lancement.
+        if (firstRun) { Settings.StartWithWindows = true; Settings.Save(); }
+        // (sauf depuis une copie de développement, qui ne doit pas prendre la place de la version installée)
+        bool devCopy = Environment.ProcessPath?.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase) == true;
+        if (Settings.StartWithWindows && !devCopy) SetStartWithWindows(true);
         Library = new Library(Settings);
         Taskbar = new TaskbarService(Settings);
         Services.Theme.Init(Settings.Theme);
@@ -107,6 +114,8 @@ public partial class App : Application
 
         int cap = Array.IndexOf(e.Args, "--capture");
         if (cap >= 0 && cap + 1 < e.Args.Length) _ = RunCaptureAsync(e.Args[cap + 1]);
+        int vit = Array.IndexOf(e.Args, "--vitrine");
+        if (vit >= 0 && vit + 1 < e.Args.Length) _ = RunShowcaseAsync(e.Args[vit + 1]);
     }
 
     /// <summary>Mode test : photographie les fenêtres, note l'état de Windows, puis quitte proprement.</summary>

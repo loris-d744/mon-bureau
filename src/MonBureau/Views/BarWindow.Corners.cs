@@ -412,6 +412,8 @@ public partial class BarWindow
         yield return new Separator();
         yield return MenuEntry("Redémarrer", "", () => Run("shutdown", "/r /t 0"));
         yield return MenuEntry("Arrêter", "", () => Run("shutdown", "/s /t 0"));
+        yield return new Separator();
+        yield return MenuEntry("Quitter MonBureau", "\uE711", () => App.Current.Quit());
     }
 
     private static void Run(string exe, string args) =>

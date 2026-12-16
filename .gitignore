@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Fichiers du zip public (mode d'emploi, installation) : à garder
+!/release/

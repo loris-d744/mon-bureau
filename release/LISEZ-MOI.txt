@@ -1,0 +1,88 @@
+=====================================================================
+  MonBureau __VERSION__  -  un bureau Windows épuré et moderne
+=====================================================================
+
+MonBureau remplace la barre des tâches de Windows par un dock en verre,
+ajoute des widgets et un menu de jeux sur ton bureau. Toutes les fonctions
+de Windows restent là, et on revient au bureau normal en un clic.
+
+Il faut : Windows 11 (ou Windows 10 à jour), 64 bits. Rien d'autre à
+installer, pas besoin d'être administrateur.
+
+
+---------------------------------------------------------------------
+  INSTALLER  (1 minute)
+---------------------------------------------------------------------
+
+1. Clic droit sur le fichier zip > « Extraire tout... » > Extraire.
+
+2. Dans le dossier extrait, double-clique sur « Installer MonBureau ».
+
+3. Si une fenêtre bleue « Windows a protégé votre ordinateur » s'affiche :
+   clique sur « Informations complémentaires », puis « Exécuter quand même ».
+   (MonBureau n'est pas encore signé par un éditeur connu, c'est normal.)
+
+4. Une petite fenêtre montre l'installation, puis MonBureau s'ouvre.
+   Il se lancera ensuite tout seul à chaque démarrage de Windows.
+
+Pour mettre à jour : installe simplement la nouvelle version par-dessus.
+Tes réglages sont gardés.
+
+
+---------------------------------------------------------------------
+  PREMIERS PAS
+---------------------------------------------------------------------
+
+- Touche Windows : ouvre la recherche (applis, jeux, fichiers).
+- Dock en bas : tes applis épinglées et ouvertes. Clic droit sur une
+  icône pour l'épingler, la déplacer ou fermer la fenêtre.
+- La flèche à droite du dock : déplie toutes tes applis et tes jeux.
+- Petit dock de gauche : la corbeille et le menu d'alimentation
+  (verrouiller, veille, redémarrer, arrêter, quitter MonBureau).
+- Petit dock de droite : icônes cachées, langue du clavier, réseau
+  (réglages rapides : Bluetooth, mode avion, éclairage nocturne...)
+  et son (volume, choix du casque ou des haut-parleurs, micro,
+  volume de chaque appli).
+- Clic droit sur le bureau > « Ajouter un widget... » : musique, météo,
+  calendrier, système, jeux récents, note, etc.
+  « Disposer les widgets » pour les déplacer et les agrandir.
+- Bouton « Menu jeux » en haut : tes jeux en plein écran, à la manette
+  Xbox ou à la souris.
+- Bouton engrenage en haut : les paramètres (clé Steam, fond d'écran,
+  démarrage avec Windows) et l'onglet « Personnaliser » (couleur, verre
+  liquide ou fond uni, dock, horloge).
+
+Le dock se range quand une fenêtre passe dessous ou qu'une appli prend
+tout l'écran : mets la souris tout en bas de l'écran pour le faire revenir.
+
+
+---------------------------------------------------------------------
+  QUITTER OU DÉSINSTALLER
+---------------------------------------------------------------------
+
+- Quitter pour l'instant : petit dock de gauche > bouton d'alimentation
+  > « Quitter MonBureau ». La barre des tâches Windows revient.
+  Pour le relancer : menu Démarrer > MonBureau.
+
+- Désinstaller : Paramètres Windows > Applications > Applications
+  installées > MonBureau > « ... » > Désinstaller.
+  (ou double-clic sur « Désinstaller MonBureau » dans ce dossier)
+  On te demande si tu veux aussi effacer tes réglages.
+  Tout est retiré et le bureau Windows normal revient.
+
+
+---------------------------------------------------------------------
+  EN CAS DE PROBLÈME
+---------------------------------------------------------------------
+
+- Plus de barre des tâches du tout (après un plantage, ou si MonBureau a
+  été fermé depuis le Gestionnaire des tâches) : double-clique sur
+  « Secours - remettre la barre Windows ».
+  Sans ce dossier : Ctrl + Maj + Échap > « Exécuter une nouvelle tâche »
+  > tape  explorer  > OK.
+
+- Les réglages sont dans  %APPDATA%\MonBureau
+  (le fichier erreurs.log aide à comprendre un souci).
+
+- Signaler un problème ou une idée : sur la page GitHub du projet,
+  onglet « Issues ».

@@ -93,6 +93,10 @@ public static class SettingsWindow
         panel.Children.Add(Ui.Label("Éléments masqués"));
         panel.Children.Add(unhide);
 
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "";
+        panel.Children.Add(new TextBlock { Text = $"MonBureau {version}", Opacity = 0.5, FontSize = 12, Margin = new Thickness(0, 18, 0, 0) });
+
         // --- Onglets ---
         var host = new Border { Child = general };
         Border? customHost = null;

@@ -1,0 +1,39 @@
+﻿# Construit le zip de la version publique : artifacts\MonBureau-v<version>.zip
+# Le programme est « autonome » : il embarque .NET, rien à installer sur le PC de destination.
+# Usage :  powershell -ExecutionPolicy Bypass -File scripts\creer-release.ps1
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$proj = Join-Path $root 'src\MonBureau\MonBureau.csproj'
+$version = ([xml](Get-Content $proj -Raw)).Project.PropertyGroup.InformationalVersion | Where-Object { $_ } | Select-Object -First 1
+if (-not $version) { throw 'InformationalVersion introuvable dans MonBureau.csproj' }
+
+$name = "MonBureau-v$version"
+$out = Join-Path $root "artifacts\$name"
+$zip = Join-Path $root "artifacts\$name.zip"
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+if (Test-Path $zip) { Remove-Item $zip -Force }
+New-Item -ItemType Directory (Join-Path $out 'fichiers') -Force | Out-Null
+
+# 1. Le programme : un seul MonBureau.exe, .NET compris
+dotnet publish $proj -c Release -r win-x64 --self-contained true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false `
+    -o (Join-Path $out 'fichiers\app')
+if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué.' }
+
+# 2. Les fichiers à double-cliquer, le mode d'emploi et les scripts (fins de ligne Windows, encodage pour chacun)
+$utf8Bom = New-Object Text.UTF8Encoding $true
+$utf8 = New-Object Text.UTF8Encoding $false
+function Put([string]$from, [string]$to, $encoding) {
+    $text = [IO.File]::ReadAllText($from) -replace "`r?`n", "`r`n"
+    [IO.File]::WriteAllText($to, $text.Replace('__VERSION__', $version), $encoding)
+}
+$rel = Join-Path $root 'release'
+Get-ChildItem $rel -Filter *.cmd | ForEach-Object { Put $_.FullName (Join-Path $out $_.Name) $utf8 }
+Put (Join-Path $rel 'LISEZ-MOI.txt') (Join-Path $out 'LISEZ-MOI.txt') $utf8Bom
+Get-ChildItem (Join-Path $rel 'fichiers') -Filter *.ps1 | ForEach-Object { Put $_.FullName (Join-Path $out "fichiers\$($_.Name)") $utf8Bom }
+
+# 3. Le zip (un dossier MonBureau-v<version> à l'intérieur)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+$mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+Write-Host "Prêt : $zip ($mb Mo)" -ForegroundColor Green
