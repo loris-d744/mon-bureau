@@ -288,6 +288,7 @@ internal static class NightLight
     {
         get
         {
+            if (PerDevice()) return ModernNightLight.IsOn;
             var d = Read();
             if (d == null || d.Length < 26 || d[0] != 0x43 || d[1] != 0x42) return null;
             if (d[18] == 0x15 && d[23] == 0x10 && d[24] == 0x00) return true;
@@ -299,6 +300,7 @@ internal static class NightLight
     /// <summary>Allume ou éteint. false si le format est inconnu (rien n'est modifié).</summary>
     public static bool Toggle()
     {
+        if (PerDevice()) return ModernNightLight.Toggle();
         var on = IsOn;
         var d = Read();
         if (on == null || d == null) return false;
@@ -320,4 +322,105 @@ internal static class NightLight
         }
         catch (Exception ex) { App.Log(ex); return false; }
     }
+}
+
+/// <summary>
+/// Éclairage nocturne des Windows récents : son état n'est plus rangé nulle part où on peut l'écrire, seule la page
+/// des Paramètres sait l'allumer. On ouvre donc cette page hors de l'écran, on appuie sur son bouton
+/// « Activer / Désactiver maintenant » (repéré par son identifiant, le même dans toutes les langues) et on la referme
+/// si elle n'était pas déjà ouverte. L'état n'est connu qu'après un premier appui : on le garde en mémoire.
+/// </summary>
+internal static class ModernNightLight
+{
+    private static volatile bool _on, _busy;
+
+    public static bool IsOn => _on;
+
+    public static bool Toggle()
+    {
+        if (_busy) return true;
+        _busy = true;
+        _on = !_on; // affichage immédiat, corrigé une fois le bouton trouvé
+        var t = new Thread(() =>
+        {
+            try { if (Press() is bool wasOn) _on = !wasOn; }
+            catch (Exception ex) { App.Log(ex); }
+            finally { _busy = false; }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return true;
+    }
+
+    /// <summary>Appuie sur le bouton ; renvoie l'état d'avant (null si la page n'a pas répondu).</summary>
+    private static bool? Press()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var before = FindSettings();
+        bool wasOpen = before != IntPtr.Zero && IsWindowVisible(before);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:nightlight") { UseShellExecute = true })?.Dispose();
+        var frame = before;
+        while (sw.ElapsedMilliseconds < 6000 && (frame == IntPtr.Zero || !IsWindowVisible(frame)))
+        {
+            Thread.Sleep(15);
+            frame = FindSettings();
+        }
+        if (frame == IntPtr.Zero) return null;
+        if (!wasOpen) SetWindowPos(frame, IntPtr.Zero, -32000, -32000, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        try
+        {
+            var root = System.Windows.Automation.AutomationElement.FromHandle(frame);
+            while (sw.ElapsedMilliseconds < 9000)
+            {
+                foreach (var (id, on) in new[] { ("Off", true), ("On", false) })
+                {
+                    var b = root.FindFirst(System.Windows.Automation.TreeScope.Descendants,
+                        new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.AutomationIdProperty,
+                            $"SystemSettings_Display_BlueLight_ManualToggle{id}_Button"));
+                    if (b == null) continue;
+                    ((System.Windows.Automation.InvokePattern)b.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
+                    Thread.Sleep(200);
+                    return on;
+                }
+                Thread.Sleep(40);
+            }
+            return null;
+        }
+        finally
+        {
+            if (!wasOpen) PostMessage(frame, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
+    /// <summary>La fenêtre des Paramètres : un cadre « ApplicationFrameWindow » qui contient l'appli SystemSettings.</summary>
+    private static IntPtr FindSettings()
+    {
+        var pids = System.Diagnostics.Process.GetProcessesByName("SystemSettings").Select(p => { using (p) return p.Id; }).ToArray();
+        if (pids.Length == 0) return IntPtr.Zero;
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, _) =>
+        {
+            var sb = new System.Text.StringBuilder(32);
+            GetClassName(h, sb, sb.Capacity);
+            if (sb.ToString() != "ApplicationFrameWindow") return true;
+            try
+            {
+                var el = System.Windows.Automation.AutomationElement.FromHandle(h);
+                foreach (var pid in pids)
+                    if (el.FindFirst(System.Windows.Automation.TreeScope.Children,
+                        new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ProcessIdProperty, pid)) != null)
+                    { found = h; return false; }
+            }
+            catch { }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
