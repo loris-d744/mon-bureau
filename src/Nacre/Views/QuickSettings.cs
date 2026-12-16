@@ -258,8 +258,23 @@ internal static class NightLight
 {
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate";
 
+    /// <summary>
+    /// Les Windows récents gèrent l'éclairage nocturne écran par écran (clés « …perdevice ») et ne lisent plus
+    /// ce bloc : le modifier ne change rien. On ouvre alors la page des Paramètres.
+    /// </summary>
+    private static bool PerDevice()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current");
+            return k?.GetSubKeyNames().Any(n => n.EndsWith("bluelightreductionstateperdevice", StringComparison.OrdinalIgnoreCase)) == true;
+        }
+        catch { return false; }
+    }
+
     private static byte[]? Read()
     {
+        if (PerDevice()) return null;
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(Key);
