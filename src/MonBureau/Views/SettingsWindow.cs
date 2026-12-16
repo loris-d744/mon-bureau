@@ -116,7 +116,7 @@ public static class SettingsWindow
         tabs.Margin = new Thickness(0, 0, 0, 6);
         root.Children.Add(tabs);
         // L'onglet « Personnaliser » est long : il défile au lieu de dépasser de l'écran
-        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 280), Content = host, Padding = new Thickness(0, 0, 8, 0) });
+        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 280 - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band)), Content = host, Padding = new Thickness(0, 0, 8, 0) });
         root.Children.Add(Ui.Buttons(cancel, save));
         w.Content = Ui.Frame(root);
         if (customTab) tabCustom.IsChecked = true;
