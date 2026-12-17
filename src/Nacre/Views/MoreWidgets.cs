@@ -144,6 +144,29 @@ public sealed class AiUsageWidget : Widget
         return p;
     }
 
+    public override bool WantsFullView => _asking;
+
+    /// <summary>Les tokens du jour (ou la dépense du jour si le service ne donne que le coût).</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow { Center = true };
+        row.Add(Glyph(KindGlyph("ai"), f, Dim), drop: 1);
+        if (Source == null || _asking) { row.Add(Text(T("Source ?"), f, brush: Dim), shrink: true); return row; }
+        if (_report == null) { row.Add(Text("…", f, brush: Dim), shrink: true); return row; }
+        if (_report.Error != null) { row.Add(Text("!", f, brush: Dim), shrink: true); row.ToolTip = _report.Error; return row; }
+        if (!_report.TokensKnown)
+        {
+            row.Add(Text($"{_report.CostToday ?? 0:0.00} $", f, FontWeights.SemiBold), shrink: true);
+            row.ToolTip = AiUsage.NameOf(Source) + " · " + T("dépensés aujourd'hui");
+            return row;
+        }
+        var today = _report.Day(DateTime.Today);
+        row.Add(Text(AiUsage.Short(today.Total), f, FontWeights.SemiBold), shrink: true);
+        row.ToolTip = AiUsage.NameOf(Source) + " · " + T("{0} tokens", AiUsage.Short(today.Total)) + " " + T("aujourd'hui");
+        return row;
+    }
+
     private FrameworkElement AskSource()
     {
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -299,6 +322,23 @@ public sealed class TimerWidget : Widget
         return g;
     }
 
+    /// <summary>Le temps restant ; un clic lance ou met en pause le minuteur.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow { Center = true };
+        row.Add(Glyph(_running ? "" : "", f, _running ? Accent : Dim), drop: 1);
+        row.Add(Text(_left.TotalHours >= 1 ? _left.ToString(@"h\:mm\:ss") : _left.ToString(@"mm\:ss"), f + 1, FontWeights.SemiBold), shrink: true);
+        var b = new Button
+        {
+            Style = (Style)Application.Current.Resources["Flat"], Focusable = false, Content = row,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+            ToolTip = _running ? T("Pause") : T("Démarrer"),
+        };
+        b.Click += (_, _) => { if (_running) Pause(); else Start(); };
+        return b;
+    }
+
     public override void Dispose() => _tick.Stop();
 }
 
@@ -389,6 +429,28 @@ public sealed class WorldClockWidget : Widget
         return panel;
     }
 
+    /// <summary>La première ville choisie et son heure.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow();
+        var city = Chosen.FirstOrDefault();
+        var zone = city == null ? null : Cities.FirstOrDefault(x => x.city == city).zone;
+        TimeZoneInfo? tz = null;
+        try { if (zone != null) tz = TimeZoneInfo.FindSystemTimeZoneById(zone); } catch { }
+        if (city == null || tz == null)
+        {
+            row.Add(Glyph(KindGlyph("worldclock"), f, Dim));
+            row.Add(Text(T("Villes ?"), f, brush: Dim), shrink: true);
+            return row;
+        }
+        var t = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        row.Add(Text(city, f, brush: Dim), shrink: true, trimFirst: true);
+        row.Add(Text(t.ToString("HH:mm"), f, FontWeights.SemiBold));
+        row.ToolTip = city + " · " + t.ToString("dddd HH:mm", L.Culture);
+        return row;
+    }
+
     private sealed class UniformGrid1 : System.Windows.Controls.Primitives.UniformGrid
     {
         public UniformGrid1(int n) { Rows = 1; Columns = Math.Max(1, n); }
@@ -451,6 +513,24 @@ public sealed class CountdownWidget : Widget
             p.Children.Add(Text(T("{0} heures", (int)hours.TotalHours) + " · " + (days >= 14 ? T("{0} semaines", (int)(days / 7)) : T("{0} semaine", (int)(days / 7))), 13, brush: Dim));
         }
         return p;
+    }
+
+    /// <summary>« J-12 » et le nom de l'événement.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow { Center = true };
+        if (Date is not DateTime d)
+        {
+            row.Add(Glyph(KindGlyph("countdown"), f, Dim));
+            row.Add(Text(T("Événement ?"), f, brush: Dim), shrink: true);
+            return row;
+        }
+        int days = (int)(d.Date - DateTime.Today).TotalDays;
+        row.Add(Text(days switch { 0 => T("Aujourd'hui !"), < 0 => T("il y a {0} j", -days), _ => T("J-{0}", days) }, f, FontWeights.SemiBold));
+        row.Add(Text(Title, f, brush: Dim), drop: 1, shrink: true, trimFirst: true);
+        row.ToolTip = Title + " · " + d.ToString("dddd d MMMM yyyy", L.Culture);
+        return row;
     }
 
     public override void Dispose() => _timer.Stop();

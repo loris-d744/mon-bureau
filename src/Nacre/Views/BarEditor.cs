@@ -28,11 +28,10 @@ internal sealed class BarEditor
     internal static BarEditor? Current => _current;
 
     /// <summary>
-    /// Les mini-widgets proposés dans la palette : ceux qui savent s'afficher sur une ligne dans la barre.
-    /// Aucun pour l'instant (la section « Mini-widgets » de la palette reste cachée) ; quand les widgets auront leur
-    /// affichage de barre, il suffit de changer ce filtre (par exemple « le widget a un BuildBar »).
+    /// Les mini-widgets proposés dans la palette : ceux qui savent s'afficher sur une ligne dans la barre
+    /// (leur BuildBar ne renvoie pas null, voir <see cref="Widget.BarKinds"/>).
     /// </summary>
-    internal static Func<WidgetKind, bool> BarWidgetAvailable { get; set; } = _ => false;
+    internal static Func<WidgetKind, bool> BarWidgetAvailable { get; set; } = k => Widget.BarKinds.Contains(k.Type);
 
     /// <summary>Ouvre le mode disposition sur la barre (sans effet en mode Dock ou s'il est déjà ouvert).
     /// Règle : l'éditeur et les paramètres ne sont jamais ouverts ensemble (sinon l'un enregistrerait des valeurs que l'autre a changées).
@@ -378,6 +377,8 @@ internal sealed class BarEditor
     private void DrawMarks()
     {
         if (_closed) return;
+        // Une fenêtre s'est ouverte ou fermée pendant un glisser : l'ombre suit la nouvelle disposition
+        if (_drag is { Moved: true, Resize: false, Cell: not null } moving) ShowShadow(moving);
         var s = Surface;
         double cell = Cell, h = 2 * cell;
         int cells = (int)Math.Round(s.Width / cell);
@@ -427,7 +428,7 @@ internal sealed class BarEditor
                 Background = new SolidColorBrush(Color.FromArgb(0x0A, 255, 255, 255)),
             };
             // Une place sans contenu (mini-widget pas encore affiché, liste vide) : son icône et son nom
-            bool empty = item.Type == BarTypes.Widget || !Filled(host) && item.Type is BarTypes.Pinned or BarTypes.Running;
+            bool empty = !Filled(host) && item.Type is BarTypes.Widget or BarTypes.Pinned or BarTypes.Running;
             if (empty)
             {
                 var label = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -656,11 +657,11 @@ internal sealed class BarEditor
         int cell = d.Cell ?? 0, total = _bar.BarCells;
         var all = WithMoving(d.Item, d.IsNew);
         var spanOf = SpanOf(all);
-        var drop = BarGrid.DropAt(all, d.Item.Id, cell, spanOf, total);
+        var drop = BarGrid.DropAt(all, d.Item.Id, cell, spanOf, total, _bar.BarCellsPerWindow);
         var copy = _work.Select(Clone).ToList();
         var moving = d.IsNew ? Clone(d.Item) : copy.First(i => i.Id == d.Item.Id);
         BarGrid.ApplyDrop(copy, moving, drop);
-        var arr = BarGrid.Arrange(copy, spanOf, total);
+        var arr = BarGrid.Arrange(copy, spanOf, total, _bar.BarCellsPerWindow);
         var place = arr.Places.FirstOrDefault(pl => pl.Id == moving.Id);
         double c = Cell, h = 2 * c;
         double w = place.Span > 0 ? place.Span * c : c / 2;
@@ -712,7 +713,7 @@ internal sealed class BarEditor
     {
         if (isNew && BarTypes.IsUnique(item.Type) && _work.Any(i => i.Type == item.Type)) return;
         var all = WithMoving(item, isNew);
-        var drop = BarGrid.DropAt(all, item.Id, Math.Max(0, cell), SpanOf(all), _bar.BarCells);
+        var drop = BarGrid.DropAt(all, item.Id, Math.Max(0, cell), SpanOf(all), _bar.BarCells, _bar.BarCellsPerWindow);
         BarGrid.ApplyDrop(_work, item, drop);
         Rebuild();
     }
@@ -720,14 +721,8 @@ internal sealed class BarEditor
     /// <summary>Retire un élément (le bouton des applis reste : on garde toujours un accès aux applis).</summary>
     internal void Remove(BarItem item)
     {
-        if (item.Type == BarTypes.Apps) return;
-        // Rien d'autre ne bouge : l'élément suivant de la même ancre récupère l'écart et la largeur de celui qui part
-        // (la largeur de l'ancre ne change pas, donc le centre reste centré et la droite reste calée)
-        var next = _work.SkipWhile(i => i != item).Skip(1).FirstOrDefault(i => i.Anchor == item.Anchor);
-        if (next != null && next.Type != BarTypes.Flex && item.Type != BarTypes.Flex)
-            next.Gap = Math.Min(40, next.Gap + item.Gap + Math.Max(0, _bar.BarSpanOf(item)));
-        _work.Remove(item);
-        Rebuild();
+        // Le trou se referme : l'élément suivant garde son propre écart (BarGrid.Remove)
+        if (BarGrid.Remove(_work, item)) Rebuild();
     }
 
     // ------------------------------------------------------------ clic droit : retirer et réglages propres
@@ -822,5 +817,5 @@ internal sealed class BarEditor
     internal BarItem? TestItem(string type) => _work.FirstOrDefault(i => i.Type == type);
 
     /// <summary>Pose un élément neuf de la palette sur la case donnée.</summary>
-    internal void TestAdd(string type, int cell) => Drop(NewItem(type, null), true, cell);
+    internal void TestAdd(string type, int cell, string? kind = null) => Drop(NewItem(type, kind), true, cell);
 }

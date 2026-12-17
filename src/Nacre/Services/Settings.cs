@@ -176,8 +176,15 @@ public sealed class Settings
 
     private readonly object _lock = new();
 
+    /// <summary>
+    /// Juste avant chaque enregistrement : ceux qui gardent des réglages hors de cet objet les y recopient
+    /// (les mini-widgets de la barre rangent leurs données dans <see cref="BarItems"/>).
+    /// </summary>
+    public static event Action<Settings>? Saving;
+
     public void Save()
     {
+        try { Saving?.Invoke(this); } catch { /* jamais bloquant */ }
         lock (_lock)
         {
             try

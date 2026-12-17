@@ -49,6 +49,8 @@ public partial class BarWindow
     /// <summary>Dernier calcul : nombre de cases de la barre et largeur de chaque élément (pour le mode disposition).</summary>
     private int _barCells;
     private Func<BarItem, int> _barSpanOf = _ => 0;
+    /// <summary>Largeur d'une fenêtre ouverte, en cases, au dernier placement (2, ou plus avec son nom).</summary>
+    private int _barPer = 2;
 
     // ------------------------------------------------------------ pour le mode disposition (BarEditor)
 
@@ -65,6 +67,8 @@ public partial class BarWindow
     internal int BarCells => _barCells;
     /// <summary>Largeur en cases de chaque élément, telle que le dernier placement l'a comptée.</summary>
     internal Func<BarItem, int> BarSpanOf => _barSpanOf;
+    /// <summary>Largeur d'une fenêtre ouverte en cases (pour que l'aperçu d'un dépôt tombe juste avec les noms affichés).</summary>
+    internal int BarCellsPerWindow => _barPer;
     /// <summary>Les éléments posés et leur case sur la toile.</summary>
     internal IEnumerable<(BarItem Item, FrameworkElement Host)> BarHosts => _barParts.Select(p => (p.Item, (FrameworkElement)p.Host));
     /// <summary>La barre vient d'être replacée (le mode disposition redessine ses repères).</summary>
@@ -91,7 +95,7 @@ public partial class BarWindow
             // Les petits docks ne sont plus là : rien à surveiller pour eux
             _leftState.Covered = _rightState.Covered = false;
             if (bar) RebuildBar();
-            else ClearBar();
+            else { ClearBar(); DisposeBarWidgets(); }
         }
         if (!bar) return;
 
@@ -125,6 +129,8 @@ public partial class BarWindow
 
         _elements.ApplySize(BarIcon, Glass.Roundness, _barElements.Contains);
         foreach (var p in _barParts) FitPart(p);
+        // Les mini-widgets se redessinent à la hauteur de la barre
+        foreach (var p in _barParts.Where(p => p.Item.Type == BarTypes.Widget).ToList()) RefreshMini(p.Item.Id);
         if (_barMore != null) { _barMore.Width = cell; _barMore.Height = h; ToolTipService.SetPlacement(_barMore, (System.Windows.Controls.Primitives.PlacementMode)res["BarTipPlacement"]); }
         LayoutBar();
     }
@@ -136,7 +142,11 @@ public partial class BarWindow
     {
         ClearBar();
         if (!IsBarMode) return;
-        _barItems = EditingItems ?? BarLayout.Sanitize(App.Current.Settings?.BarItems);
+        // Disposition par défaut : on la garde en mémoire telle quelle, pour que ses éléments gardent leurs identifiants
+        // (un mini-widget y retrouve ses réglages d'une reconstruction à l'autre ; enregistrée au prochain Save)
+        var settings = App.Current.Settings;
+        if (EditingItems == null && settings != null && settings.BarItems == null) settings.BarItems = BarLayout.Default();
+        _barItems = EditingItems ?? BarLayout.Sanitize(settings?.BarItems);
         foreach (var item in _barItems)
         {
             var host = new Border { VerticalAlignment = VerticalAlignment.Top };
@@ -153,7 +163,10 @@ public partial class BarWindow
                         host.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { BarList(_barRunning), _barMore } };
                         break;
                     case BarTypes.Flex:
-                    case BarTypes.Widget: // les mini-widgets arrivent plus tard : leur place reste vide
+                        break;
+                    case BarTypes.Widget:
+                        // Type de widget absent ou inconnu : la place reste vide (et ne prend pas de place hors édition)
+                        host.Child = MakeMiniWidget(item, host);
                         break;
                     case BarTypes.Search when item.Data.GetValueOrDefault("style") == "field":
                         el = MakeSearchField();
@@ -177,6 +190,9 @@ public partial class BarWindow
             BarCanvas.Children.Add(host);
             FitPart(part);
         }
+        // Les mini-widgets dont l'élément n'est plus là s'arrêtent
+        var kept = _barParts.Where(p => p.Item.Type == BarTypes.Widget).Select(p => p.Item.Id).ToHashSet();
+        DisposeBarWidgets(id => !kept.Contains(id));
         LayoutBar();
     }
 
@@ -338,8 +354,8 @@ public partial class BarWindow
             case BarTypes.Flex:
                 return 0;
             case BarTypes.Widget:
-                // Les mini-widgets ne s'affichent pas encore (tâche 6) : seul le mode disposition leur donne leur place
-                return Editing ? Math.Clamp(i.Span, 3, 8) : 0;
+                // Un mini-widget de type inconnu ne prend pas de place (sauf en mode disposition, pour qu'on puisse le retirer)
+                return Editing || _barWidgets.ContainsKey(i.Id) ? Math.Clamp(i.Span, 3, 8) : 0;
             case BarTypes.Clock:
                 var part = _barParts.FirstOrDefault(p => p.Item == i);
                 if (part?.Element is not FrameworkElement el) return i.Span;
@@ -392,6 +408,7 @@ public partial class BarWindow
         var arr = BarGrid.Arrange(_barItems, Span, total, per);
         _barCells = total;
         _barSpanOf = Span;
+        _barPer = per;
         var at = arr.Places.ToDictionary(p => p.Id);
 
         // Fenêtres ouvertes : celles qui tiennent, puis le bouton « plus » pour les autres
@@ -440,6 +457,164 @@ public partial class BarWindow
             if (idx == i) continue;
             if (idx >= 0) _barRunning.Move(idx, i);
             else _barRunning.Insert(i, target[i]);
+        }
+    }
+
+    // ------------------------------------------------------------ mini-widgets
+
+    /// <summary>Un mini-widget vivant : le widget (gardé d'une reconstruction à l'autre), son type et son abonnement.</summary>
+    private sealed class BarWidget
+    {
+        public required Widget Widget;
+        public required string Kind;
+        public required Action Changed;
+    }
+
+    /// <summary>Les mini-widgets de la barre, par identifiant d'élément.</summary>
+    private readonly Dictionary<string, BarWidget> _barWidgets = new();
+
+    /// <summary>Taille du volet d'un mini-widget : celle d'un widget moyen du bureau (mise en page « m »).</summary>
+    private const double WidgetFlyoutW = 388, WidgetFlyoutH = 184, WidgetFlyoutPad = 18;
+
+    /// <summary>
+    /// Le contenu d'une case de mini-widget. Le widget est créé une fois (ses réglages viennent de <c>BarItem.Data</c>,
+    /// sauf « kind ») puis réutilisé tant que l'élément existe. Clic gauche : le widget complet dans un volet ;
+    /// clic droit : son menu. Null si le type est absent ou inconnu.
+    /// </summary>
+    private FrameworkElement? MakeMiniWidget(BarItem item, Border host)
+    {
+        var kind = item.Data.GetValueOrDefault("kind") ?? "";
+        var k = Widget.KindOf(kind);
+        if (k == null || !Widget.BarKinds.Contains(kind)) { DisposeBarWidgets(id => id == item.Id); return null; }
+        if (!_barWidgets.TryGetValue(item.Id, out var bw) || bw.Kind != kind)
+        {
+            DisposeBarWidgets(id => id == item.Id);
+            var config = new WidgetConfig
+            {
+                Id = item.Id, Type = kind, Size = "m",
+                Data = item.Data.Where(kv => kv.Key != "kind").ToDictionary(kv => kv.Key, kv => kv.Value),
+            };
+            var w = k.Create(config);
+            w.Room = new Size(WidgetFlyoutW - 2 * WidgetFlyoutPad, WidgetFlyoutH - 2 * WidgetFlyoutPad);
+            string id = item.Id;
+            bw = new BarWidget { Widget = w, Kind = kind, Changed = () => RefreshMini(id) };
+            w.ContentChanged += bw.Changed;
+            _barWidgets[id] = bw;
+        }
+
+        string key = item.Id;
+        host.ClipToBounds = true;
+        host.Background = Brushes.Transparent; // toute la case prend les clics
+        host.CornerRadius = new CornerRadius(6 * Glass.Roundness);
+        var lit = new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255));
+        host.MouseEnter += (_, _) => { if (!Editing) host.Background = lit; };
+        host.MouseLeave += (_, _) => host.Background = Brushes.Transparent;
+        host.MouseLeftButtonUp += (_, e) =>
+        {
+            // Un bouton du mini-widget (lecture, minuteur…) a déjà réagi
+            if (e.Handled || Editing) return;
+            e.Handled = true;
+            ToggleWidgetFlyout(key);
+        };
+        host.MouseRightButtonUp += (_, e) =>
+        {
+            if (e.Handled || Editing) return;
+            e.Handled = true;
+            ShowWidgetMenu(key, host);
+        };
+        return BuildMini(bw.Widget);
+    }
+
+    private static FrameworkElement? BuildMini(Widget w)
+    {
+        try { return w.BuildBar(2 * Cell); }
+        catch (Exception ex) { App.Log(ex); return null; }
+    }
+
+    /// <summary>Le widget a changé (nouvelles données, réglage, taille de la barre) : son mini-widget est redessiné.</summary>
+    private void RefreshMini(string id)
+    {
+        if (!_barWidgets.TryGetValue(id, out var bw)) return;
+        var part = _barParts.FirstOrDefault(p => p.Item.Id == id && p.Item.Type == BarTypes.Widget);
+        if (part == null) return;
+        part.Host.Child = BuildMini(bw.Widget);
+    }
+
+    private string WidgetFlyoutKind(string id) => "widget:" + id;
+
+    /// <summary>Ouvre (ou referme) le volet du widget complet, au-dessus de sa case (en dessous si la barre est en haut).</summary>
+    private void ToggleWidgetFlyout(string id)
+    {
+        if (!_barWidgets.TryGetValue(id, out var bw)) return;
+        var host = _barParts.FirstOrDefault(p => p.Item.Id == id)?.Host;
+        if (host == null) return;
+        ToggleFlyout(WidgetFlyoutKind(id), () =>
+        {
+            var w = bw.Widget;
+            w.Config.Size = "m";
+            w.Room = new Size(WidgetFlyoutW - 2 * WidgetFlyoutPad, WidgetFlyoutH - 2 * WidgetFlyoutPad);
+            // À la fermeture, le mini-widget reprend ce qu'on a changé sans redessiner (texte de la note…)
+            return (WidgetBody(w, WidgetFlyoutW, WidgetFlyoutH, WidgetFlyoutPad), () => RefreshMini(id));
+        }, host);
+    }
+
+    /// <summary>Le menu clic droit d'un mini-widget : les entrées du widget, puis l'afficher en grand et modifier la barre.</summary>
+    private void ShowWidgetMenu(string id, FrameworkElement host)
+    {
+        if (!_barWidgets.TryGetValue(id, out var bw)) return;
+        var w = bw.Widget;
+        var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint, PlacementTarget = host };
+        try
+        {
+            foreach (var m in w.MenuItems())
+            {
+                // Une entrée qui demande une réponse (ville, source…) : le volet s'ouvre pour la montrer
+                if (m.Items.Count == 0)
+                    m.Click += (_, _) => Dispatcher.BeginInvoke(() =>
+                    {
+                        bool open = _flyout?.IsOpen == true && _flyoutKind == WidgetFlyoutKind(id);
+                        if (w.WantsFullView && !open) ToggleWidgetFlyout(id);
+                    });
+                menu.Items.Add(m);
+            }
+        }
+        catch (Exception ex) { App.Log(ex); }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var show = new MenuItem { Header = T("Afficher le widget") };
+        show.Click += (_, _) => { if (!(_flyout?.IsOpen == true && _flyoutKind == WidgetFlyoutKind(id))) ToggleWidgetFlyout(id); };
+        menu.Items.Add(show);
+        var edit = new MenuItem { Header = T("Modifier la barre") };
+        edit.Click += (_, _) => BarEditor.Open(this);
+        menu.Items.Add(edit);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Arrête les mini-widgets (tous, ou ceux que choisit <paramref name="which"/>) : minuteries et abonnements.</summary>
+    private void DisposeBarWidgets(Func<string, bool>? which = null)
+    {
+        foreach (var (id, bw) in _barWidgets.Where(x => which == null || which(x.Key)).ToList())
+        {
+            bw.Widget.ContentChanged -= bw.Changed;
+            if (_flyout?.IsOpen == true && _flyoutKind == WidgetFlyoutKind(id)) CloseFlyout();
+            // Arrêté avant d'être oublié : un widget qui enregistre en s'arrêtant (la note) est encore recopié
+            try { bw.Widget.Dispose(); } catch (Exception ex) { App.Log(ex); }
+            _barWidgets.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// Avant chaque enregistrement : les réglages de chaque mini-widget (ville, texte de la note…) sont recopiés dans
+    /// son élément de barre (<c>Data</c> = « kind » + les données du widget), dans la disposition enregistrée comme dans
+    /// celle en cours de modification.
+    /// </summary>
+    private void SyncBarWidgets(Settings s)
+    {
+        if (!Dispatcher.CheckAccess()) return;
+        foreach (var (id, bw) in _barWidgets)
+        {
+            var data = new Dictionary<string, string>(bw.Widget.Config.Data) { ["kind"] = bw.Kind };
+            foreach (var list in new[] { s.BarItems, EditingItems, _barItems })
+                if (list?.FirstOrDefault(i => i.Id == id) is { } item) item.Data = new Dictionary<string, string>(data);
         }
     }
 

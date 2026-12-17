@@ -44,6 +44,9 @@ public partial class BarWindow
     {
         _elements = new BarElements(this);
         Closed += (_, _) => _elements.Dispose();
+        // Les mini-widgets de la barre : leurs réglages sont recopiés dans la disposition à chaque enregistrement
+        Nacre.Services.Settings.Saving += SyncBarWidgets;
+        Closed += (_, _) => { Nacre.Services.Settings.Saving -= SyncBarWidgets; DisposeBarWidgets(); };
         // --- À droite : icônes cachées, langue, réseau, son, puis la cloche tout à droite ---
         foreach (var t in new[] { BarTypes.Tray, BarTypes.Lang, BarTypes.Network, BarTypes.Sound, BarTypes.Bell })
             RightContent.Children.Add(_elements.Create(t, IconSize));

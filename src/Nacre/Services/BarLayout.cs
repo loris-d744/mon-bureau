@@ -217,11 +217,11 @@ public static class BarGrid
     /// exactement à sa place (nombre négatif ou nul).
     /// </summary>
     public static (string anchor, int index, int gap, int nextGapDelta) DropAt(
-        IReadOnlyList<BarItem> items, string movingId, int cell, Func<BarItem, int> spanOf, int totalCells)
+        IReadOnlyList<BarItem> items, string movingId, int cell, Func<BarItem, int> spanOf, int totalCells, int cellsPerWindow = 2)
     {
         var moving = items.FirstOrDefault(i => i.Id == movingId);
         var others = items.Where(i => i.Id != movingId).ToList();
-        var arr = Arrange(others, spanOf, totalCells);
+        var arr = Arrange(others, spanOf, totalCells, cellsPerWindow);
         var at = arr.Places.ToDictionary(p => p.Id);
 
         string anchor = cell < totalCells / 3.0 ? "left" : cell >= totalCells * 2 / 3.0 ? "right" : "center";
@@ -265,6 +265,16 @@ public static class BarGrid
         }
         else if (group.Count > 0) items.Insert(items.IndexOf(group[^1]) + 1, moving);
         else items.Add(moving);
+    }
+
+    /// <summary>
+    /// Retire un élément : le trou se referme (l'élément suivant de la même ancre garde son propre écart et vient se coller
+    /// à la place de celui qui part). Le bouton des applis reste toujours. Renvoie false si rien n'a été retiré.
+    /// </summary>
+    public static bool Remove(List<BarItem> items, BarItem item)
+    {
+        if (item.Type == BarTypes.Apps) return false;
+        return items.Remove(item);
     }
 
     /// <summary>

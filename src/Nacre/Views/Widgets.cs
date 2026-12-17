@@ -86,6 +86,46 @@ public abstract class Widget
     /// <summary>Entrées propres à ce widget dans son menu clic droit.</summary>
     public virtual IEnumerable<MenuItem> MenuItems() => Enumerable.Empty<MenuItem>();
 
+    // ------------------------------------------------------------ mini-widget de la barre
+
+    /// <summary>
+    /// Les types de widgets qui ont un mini-widget pour la barre (ceux dont <see cref="BuildBar"/> ne renvoie pas null) :
+    /// la palette du mode disposition ne propose qu'eux. À tenir à jour avec les BuildBar (vérifié par <c>--tests</c>).
+    /// </summary>
+    public static readonly IReadOnlySet<string> BarKinds = new HashSet<string>
+    {
+        "music", "weather", "system", "timer", "note", "countdown", "worldclock", "ai",
+    };
+
+    /// <summary>
+    /// Le mini-widget posé sur la barre : une seule ligne de la hauteur donnée, qui tient dans la largeur qu'on lui laisse
+    /// (texte coupé avec « … », éléments secondaires cachés). null : ce widget n'a pas de version pour la barre.
+    /// Reconstruit à chaque <see cref="ContentChanged"/> à partir des données déjà chargées par le widget.
+    /// </summary>
+    public virtual FrameworkElement? BuildBar(double height) => null;
+
+    /// <summary>Le widget attend une réponse (ville, source…) : la barre ouvre son volet pour la montrer.</summary>
+    public virtual bool WantsFullView => false;
+
+    /// <summary>Taille du texte d'un mini-widget, selon la hauteur de la barre.</summary>
+    protected static double BarFont(double height) => Math.Clamp(Math.Round(height * 0.38), 11, 18);
+
+    /// <summary>L'icône du type de widget (celle de la galerie).</summary>
+    protected static string KindGlyph(string type) => KindOf(type)?.Glyph ?? "";
+
+    /// <summary>Un petit bouton rond de mini-widget (lecture, suivant…).</summary>
+    protected static Button MiniButton(string glyph, double height, Action onClick, string tip)
+    {
+        double s = Math.Round(Math.Clamp(height * 0.8, 22, 40));
+        var face = new Border { Width = s, Height = s, CornerRadius = new CornerRadius(s / 2), Background = Brushes.Transparent, Child = Glyph(glyph, Math.Round(s * 0.45)) };
+        var b = new Button { Style = (Style)Application.Current.Resources["Flat"], Width = s, Height = s, ToolTip = tip, Focusable = false, Content = face };
+        var lit = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255));
+        b.MouseEnter += (_, _) => face.Background = lit;
+        b.MouseLeave += (_, _) => face.Background = Brushes.Transparent;
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
     /// <summary>Demande à l'hôte de reconstruire le contenu.</summary>
     public event Action? ContentChanged;
     protected void Invalidate() => Application.Current.Dispatcher.BeginInvoke(() => ContentChanged?.Invoke());
@@ -214,6 +254,30 @@ public sealed class MusicWidget : Widget
         info.Margin = new Thickness(18, 0, 0, 0);
         Grid.SetColumn(info, 1);
         row.Children.Add(info);
+        return row;
+    }
+
+    /// <summary>Pochette, titre qui défile s'il est trop long, lecture / pause et suivant.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow();
+        if (string.IsNullOrEmpty(_title))
+        {
+            row.Add(Glyph(KindGlyph("music"), f + 1, Dim));
+            row.Add(Text(T("Rien en lecture"), f, brush: Dim), shrink: true, trimFirst: true);
+            return row;
+        }
+        double a = Math.Round(Math.Max(16, height - 8));
+        row.Add(new Border
+        {
+            Width = a, Height = a, CornerRadius = new CornerRadius(5 * Glass.Roundness),
+            Background = _art != null ? new ImageBrush(_art) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)),
+            Child = _art == null ? Glyph("", Math.Round(a * 0.5), Dim) : null,
+        }, drop: 2);
+        row.Add(new Marquee(string.IsNullOrEmpty(_artist) ? _title! : _title + " — " + _artist, f), shrink: true, trimFirst: true);
+        row.Add(MiniButton(_playing ? "" : "", height, Toggle, _playing ? T("Pause") : T("Lecture")));
+        row.Add(MiniButton("", height, Next, T("Suivant")), drop: 1);
         return row;
     }
 
@@ -376,6 +440,36 @@ public sealed class WeatherWidget : Widget
     }
 
     private static string Cap(string s) => s.Length > 0 ? char.ToUpper(s[0]) + s[1..] : s;
+
+    public override bool WantsFullView => _asking;
+
+    /// <summary>Le temps qu'il fait (symbole) et la température ; la ville et le temps en bulle d'aide.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var row = new MiniRow { Center = true };
+        if (City == null || _asking)
+        {
+            row.Add(Glyph(KindGlyph("weather"), f + 1, Dim));
+            row.Add(Text(T("Ta ville ?"), f, brush: Dim), shrink: true);
+            return row;
+        }
+        if (_now == null)
+        {
+            row.Add(Glyph(KindGlyph("weather"), f + 1, Dim));
+            row.Add(Text(_error != null ? "!" : "…", f, brush: Dim), shrink: true);
+            row.ToolTip = _error ?? T("Chargement…");
+            return row;
+        }
+        var (temp, code, day) = _now.Value;
+        var (sym, label) = Describe(code, day);
+        var s = Symbol(sym, Math.Round(f * 1.25));
+        s.VerticalAlignment = VerticalAlignment.Center;
+        row.Add(s, drop: 1);
+        row.Add(Text($"{Math.Round(temp)}°", f + 1, FontWeights.SemiBold), shrink: true);
+        row.ToolTip = Config.Data.GetValueOrDefault("city") + " · " + T(label);
+        return row;
+    }
 
     private FrameworkElement AskCity()
     {
@@ -608,6 +702,37 @@ public sealed class SystemWidget : Widget
         return panel;
     }
 
+    /// <summary>Processeur et mémoire sur deux lignes, avec une petite jauge chacun.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = Math.Clamp(Math.Round(height * 0.3), 9, 14);
+        FrameworkElement Line(string label, double value)
+        {
+            var row = new MiniRow { Spacing = 5 };
+            row.Add(Text(label, f, FontWeights.SemiBold, Dim), drop: 1);
+            var track = new Grid { Height = Math.Max(3, Math.Round(f * 0.35)), VerticalAlignment = VerticalAlignment.Center };
+            track.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)) });
+            var fill = new Border
+            {
+                CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left,
+                Background = value > 0.85 ? new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)) : Accent,
+            };
+            fill.SetBinding(FrameworkElement.WidthProperty, new Binding("ActualWidth") { Source = track, Converter = new Scale(value) });
+            track.Children.Add(fill);
+            row.Add(track, stretch: true);
+            var pct = Text($"{value * 100:0} %", f);
+            pct.MinWidth = Math.Round(f * 2.4);
+            pct.TextAlignment = TextAlignment.Right;
+            row.Add(pct, shrink: true);
+            return row;
+        }
+        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 0) };
+        panel.Children.Add(Line("CPU", _cpu));
+        panel.Children.Add(Line("RAM", _ram));
+        panel.ToolTip = T("Processeur") + $" : {_cpu * 100:0} %\n" + T("Mémoire") + $" : {_ram * 100:0} %   {_ramText}";
+        return panel;
+    }
+
     public override void Dispose() => _timer.Stop();
 
     [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
@@ -703,5 +828,182 @@ public sealed class NoteWidget : Widget
         return new Grid { Children = { hint, _box } };
     }
 
+    /// <summary>La première ligne de la note.</summary>
+    public override FrameworkElement? BuildBar(double height)
+    {
+        double f = BarFont(height);
+        var text = Config.Data.GetValueOrDefault("text") ?? "";
+        var first = text.Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        var row = new MiniRow();
+        row.Add(Glyph(KindGlyph("note"), f, Dim), drop: 1);
+        row.Add(first == null ? Text(T("Note"), f, brush: Dim) : Text(first, f), shrink: true, trimFirst: true);
+        if (first != null) row.ToolTip = text.Length > 400 ? text[..400] + "…" : text;
+        return row;
+    }
+
     public override void Dispose() { _save.Stop(); SaveSettings(); }
+}
+
+// =================================================================== Mise en page des mini-widgets
+
+/// <summary>
+/// Une ligne d'éléments pour un mini-widget de la barre, qui ne dépasse jamais la largeur qu'on lui donne :
+/// si la place manque, les éléments marqués « drop » disparaissent (le plus grand numéro d'abord), puis l'élément
+/// « shrink » est réduit (son texte se coupe avec « … »). Un élément « stretch » prend toute la place qui reste.
+/// Chaque élément est centré verticalement ; la ligne est centrée si <see cref="Center"/>.
+/// </summary>
+public sealed class MiniRow : Panel
+{
+    private readonly Dictionary<UIElement, (int drop, bool shrink, bool stretch)> _roles = new();
+    private readonly HashSet<UIElement> _trimFirst = new();
+    private readonly HashSet<UIElement> _hidden = new();
+
+    /// <summary>Espace entre deux éléments.</summary>
+    public double Spacing { get; set; } = 7;
+    /// <summary>Centrer la ligne quand elle est plus courte que la place.</summary>
+    public bool Center { get; set; }
+
+    public MiniRow()
+    {
+        Margin = new Thickness(6, 0, 6, 0);
+        VerticalAlignment = VerticalAlignment.Stretch;
+    }
+
+    /// <param name="drop">0 : toujours affiché ; 1, 2… : caché si la place manque (le plus grand numéro d'abord).</param>
+    /// <param name="shrink">L'élément qui rétrécit quand la place manque (un seul).</param>
+    /// <param name="stretch">L'élément qui prend toute la place qui reste (caché s'il en reste trop peu).</param>
+    /// <param name="trimFirst">Pour un élément « shrink » : il se coupe avant que les éléments facultatifs disparaissent
+    /// (un titre) ; sinon (une valeur : température, temps restant) ce sont eux qui partent d'abord.</param>
+    public void Add(UIElement e, int drop = 0, bool shrink = false, bool stretch = false, bool trimFirst = false)
+    {
+        _roles[e] = (drop, shrink, stretch);
+        if (trimFirst) _trimFirst.Add(e);
+        Children.Add(e);
+    }
+
+    private (int drop, bool shrink, bool stretch) Role(UIElement e) => _roles.TryGetValue(e, out var r) ? r : (0, false, false);
+
+    private const double MinStretch = 10;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        _hidden.Clear();
+        double maxW = double.IsInfinity(available.Width) ? 10000 : available.Width;
+        var inf = new Size(double.PositiveInfinity, available.Height);
+        var kids = Children.Cast<UIElement>().ToList();
+        foreach (var c in kids) c.Measure(inf);
+
+        double Fixed() => kids.Where(c => !_hidden.Contains(c) && !Role(c).shrink && !Role(c).stretch).Sum(c => c.DesiredSize.Width);
+        double Gaps() => Math.Max(0, kids.Count(c => !_hidden.Contains(c)) - 1) * Spacing;
+        // Un titre (« trimFirst ») garde au moins la place de « … » ; une valeur garde toute sa largeur tant qu'on peut cacher autre chose
+        double ShrinkMin() => kids.Where(c => !_hidden.Contains(c) && Role(c).shrink)
+            .Sum(c => Math.Max(c is FrameworkElement fe ? fe.MinWidth : 0, _trimFirst.Contains(c) ? Math.Min(c.DesiredSize.Width, 18) : c.DesiredSize.Width));
+        double StretchMin() => kids.Count(c => !_hidden.Contains(c) && Role(c).stretch) * MinStretch;
+
+        // On cache d'abord les éléments facultatifs, du plus grand numéro au plus petit
+        foreach (var c in kids.Where(c => Role(c).drop > 0).OrderByDescending(c => Role(c).drop).ThenByDescending(kids.IndexOf))
+        {
+            if (Fixed() + Gaps() + ShrinkMin() + StretchMin() <= maxW) break;
+            _hidden.Add(c);
+        }
+        // Puis les jauges qui n'auraient plus de place
+        foreach (var c in kids.Where(c => Role(c).stretch))
+            if (Fixed() + Gaps() + ShrinkMin() + StretchMin() > maxW) _hidden.Add(c);
+
+        double rest = Math.Max(0, maxW - Fixed() - Gaps());
+        double used = Fixed() + Gaps();
+        double height = 0;
+        foreach (var c in kids)
+        {
+            if (_hidden.Contains(c)) { c.Measure(new Size(0, 0)); continue; }
+            var r = Role(c);
+            if (r.shrink)
+            {
+                double w = Math.Max(0, rest - StretchMin());
+                c.Measure(new Size(w, available.Height));
+                used += Math.Min(c.DesiredSize.Width, w);
+                rest -= Math.Min(c.DesiredSize.Width, w);
+            }
+            height = Math.Max(height, c.DesiredSize.Height);
+        }
+        bool anyStretch = kids.Any(c => !_hidden.Contains(c) && Role(c).stretch);
+        double width = anyStretch ? maxW : Math.Min(maxW, used);
+        return new Size(width, double.IsInfinity(available.Height) ? height : Math.Min(height, available.Height));
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        var kids = Children.Cast<UIElement>().ToList();
+        var shown = kids.Where(c => !_hidden.Contains(c)).ToList();
+        double gaps = Math.Max(0, shown.Count - 1) * Spacing;
+        double fixedW = shown.Where(c => !Role(c).stretch).Sum(c => Math.Min(c.DesiredSize.Width, final.Width));
+        int stretches = shown.Count(c => Role(c).stretch);
+        double stretchW = stretches > 0 ? Math.Max(0, (final.Width - fixedW - gaps) / stretches) : 0;
+        double total = fixedW + gaps + stretchW * stretches;
+        double x = Center && stretches == 0 ? Math.Max(0, (final.Width - total) / 2) : 0;
+        foreach (var c in kids)
+        {
+            if (_hidden.Contains(c)) { c.Arrange(new Rect(0, 0, 0, 0)); continue; }
+            double w = Role(c).stretch ? stretchW : Math.Min(c.DesiredSize.Width, Math.Max(0, final.Width - x));
+            double h = Math.Min(c.DesiredSize.Height, final.Height);
+            c.Arrange(new Rect(x, (final.Height - h) / 2, w, h));
+            x += w + Spacing;
+        }
+        return final;
+    }
+
+    protected override Geometry GetLayoutClip(Size layoutSlotSize) => new RectangleGeometry(new Rect(RenderSize));
+}
+
+/// <summary>Un texte sur une ligne qui défile doucement d'un bout à l'autre quand il est plus long que sa place.</summary>
+public sealed class Marquee : FrameworkElement
+{
+    private readonly TextBlock _text;
+    private readonly TranslateTransform _shift = new();
+    private double _overflow = -1;
+
+    public Marquee(string text, double fontSize)
+    {
+        _text = new TextBlock { Text = text, FontSize = fontSize, Foreground = Brushes.White, RenderTransform = _shift };
+        AddVisualChild(_text);
+        AddLogicalChild(_text);
+        ToolTip = text;
+        ClipToBounds = true;
+        Unloaded += (_, _) => _shift.BeginAnimation(TranslateTransform.XProperty, null);
+        Loaded += (_, _) => { _overflow = -1; InvalidateArrange(); };
+    }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => _text;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        _text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var d = _text.DesiredSize;
+        return new Size(double.IsInfinity(available.Width) ? d.Width : Math.Min(d.Width, available.Width), d.Height);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        _text.Arrange(new Rect(0, 0, _text.DesiredSize.Width, final.Height));
+        double overflow = Math.Max(0, Math.Round(_text.DesiredSize.Width - final.Width));
+        if (Math.Abs(overflow - _overflow) > 0.5)
+        {
+            _overflow = overflow;
+            if (overflow < 2) _shift.BeginAnimation(TranslateTransform.XProperty, null);
+            else
+            {
+                // Pause au début, défilement à 30 px par seconde, pause à la fin, puis retour au début
+                double run = overflow / 30;
+                var a = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+                a.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(0, TimeSpan.Zero));
+                a.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(0, TimeSpan.FromSeconds(2)));
+                a.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(-overflow, TimeSpan.FromSeconds(2 + run)));
+                a.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(-overflow, TimeSpan.FromSeconds(3.5 + run)));
+                a.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(0, TimeSpan.FromSeconds(3.6 + run)));
+                _shift.BeginAnimation(TranslateTransform.XProperty, a);
+            }
+        }
+        return final;
+    }
 }

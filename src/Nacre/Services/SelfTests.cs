@@ -171,5 +171,25 @@ public static class SelfTests
             var a = BarGrid.Arrange(items, Spans(), 40);
             return Eq(P(a, "W").Span, 5, "largeur") ?? Eq(P(a, "B").Start, 7, "B");
         });
+        yield return Check("Remove_ClosesHole", () =>
+        {
+            // Retirer B : C garde son propre écart (2) et vient se coller après A ; le bouton des applis ne part jamais
+            var b = It("B", "x", "left", 1, 3);
+            var apps = It("P", BarTypes.Apps, "left");
+            var items = new List<BarItem> { It("A", "x", "left"), b, It("C", "x", "left", 2), apps };
+            if (!BarGrid.Remove(items, b)) return "B non retiré";
+            if (BarGrid.Remove(items, apps)) return "bouton des applis retiré";
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            return Eq(items.First(i => i.Id == "C").Gap, 2, "écart de C") ?? Eq(P(a, "C").Start, 4, "C") ?? Eq(items.Count, 3, "éléments");
+        });
+        yield return Check("Widget_BarKinds", () =>
+        {
+            // Chaque type annoncé existe, et autant de widgets ont un BuildBar qu'il y a de types annoncés
+            var unknown = Views.Widget.BarKinds.Where(k => Views.Widget.KindOf(k) == null).ToList();
+            if (unknown.Count > 0) return "types inconnus : " + string.Join(",", unknown);
+            int withBar = typeof(Views.Widget).Assembly.GetTypes()
+                .Count(t => t.IsSubclassOf(typeof(Views.Widget)) && t.GetMethod(nameof(Views.Widget.BuildBar))?.DeclaringType == t);
+            return Eq(withBar, Views.Widget.BarKinds.Count, "widgets avec BuildBar");
+        });
     }
 }
