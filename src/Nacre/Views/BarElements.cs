@@ -1,0 +1,421 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Nacre.Services;
+
+namespace Nacre.Views;
+
+/// <summary>
+/// Les boutons partagés entre les petits docks et la barre : corbeille, alimentation, icônes cachées, langue, réseau, son,
+/// cloche, applis et jeux, recherche, heure, afficher le bureau, séparateur.
+/// Chaque appel à <see cref="Create"/> donne un nouvel exemplaire ; <see cref="Update"/> les rafraîchit tous
+/// (la liste ne garde que des références faibles : un exemplaire abandonné disparaît tout seul).
+/// </summary>
+internal sealed class BarElements
+{
+    /// <summary>Largeur d'un bouton non carré (langue, réseau, son…) : comme avant dans les petits docks.</summary>
+    private const double Slot = 54;
+
+    private sealed class Live
+    {
+        public WeakReference<FrameworkElement> El = null!;
+        public Action<FrameworkElement>? Refresh;
+        public Action<FrameworkElement, double, double>? Size;
+    }
+
+    private readonly BarWindow _owner;
+    private readonly List<Live> _live = new();
+    private SoundWidget? _sound;
+    private NetworkWidget? _network;
+    private long _binCount;
+    private int _tick;
+
+    public BarElements(BarWindow owner)
+    {
+        _owner = owner;
+        // La cloche et son pastille suivent les notifications et le thème, quel que soit l'exemplaire
+        Notifications.Changed += () => _owner.Dispatcher.BeginInvoke(RefreshAll);
+        Theme.Changed += RefreshAll;
+    }
+
+    internal SoundWidget Sound => _sound ??= new SoundWidget(new WidgetConfig { Type = "sound", Size = "m" });
+    internal NetworkWidget Network => _network ??= new NetworkWidget(new WidgetConfig { Type = "network", Size = "m" });
+    internal long BinCount => _binCount;
+
+    /// <summary>Le premier bouton vivant de ce type (pour le mode test).</summary>
+    internal Button? Find(string type) =>
+        _live.Where(l => l.El.TryGetTarget(out var e) && e is Button b && b.Name == "bar_" + type)
+             .Select(l => l.El.TryGetTarget(out var e) ? e as Button : null).FirstOrDefault();
+
+    /// <summary>Taille de l'icône de la corbeille du premier exemplaire (pour le mode test).</summary>
+    internal int BinImagePixels => Find(BarTypes.Bin)?.Tag is Image { Source: System.Windows.Media.Imaging.BitmapSource bs } ? bs.PixelWidth : 0;
+
+    // ------------------------------------------------------------ fabrique
+
+    /// <summary>Un nouveau bouton du type demandé. <paramref name="iconSize"/> = taille d'une icône (2 cases).</summary>
+    public FrameworkElement Create(string type, double iconSize)
+    {
+        FrameworkElement el = type switch
+        {
+            BarTypes.Tray => MakeTray(),
+            BarTypes.Lang => MakeLang(),
+            BarTypes.Network => MakeNetwork(),
+            BarTypes.Sound => MakeSound(),
+            BarTypes.Bell => MakeBell(),
+            BarTypes.Bin => MakeBin(),
+            BarTypes.Power => MakePower(),
+            BarTypes.Apps => MakeApps(),
+            BarTypes.Search => MakeSearch(),
+            BarTypes.Clock => MakeClock(),
+            BarTypes.ShowDesktop => MakeShowDesktop(),
+            BarTypes.Separator => MakeSeparator(),
+            _ => throw new ArgumentException("Type d'élément inconnu : " + type, nameof(type)),
+        };
+        if (el is Button b) b.Name = "bar_" + type;
+        var live = _live.LastOrDefault(l => l.El.TryGetTarget(out var t) && ReferenceEquals(t, el));
+        live?.Size?.Invoke(el, iconSize, Glass.Roundness);
+        live?.Refresh?.Invoke(el);
+        return el;
+    }
+
+    /// <summary>Rafraîchit tous les exemplaires : son, réseau, langue, corbeille, cloche, heure.</summary>
+    public void Update()
+    {
+        if (_tick++ % 4 == 0) QueryBin();   // la corbeille : pas besoin de la regarder deux fois par seconde
+        RefreshAll();
+    }
+
+    /// <summary>Taille et arrondi de tous les exemplaires (onglet « Personnaliser »).</summary>
+    public void ApplySize(double iconSize, double roundness)
+    {
+        foreach (var l in Snapshot())
+            if (l.Size != null && l.El.TryGetTarget(out var e)) l.Size(e, iconSize, roundness);
+    }
+
+    private List<Live> Snapshot()
+    {
+        _live.RemoveAll(l => !l.El.TryGetTarget(out _));
+        return _live.ToList();
+    }
+
+    private void RefreshAll()
+    {
+        foreach (var l in Snapshot())
+            if (l.Refresh != null && l.El.TryGetTarget(out var e)) l.Refresh(e);
+    }
+
+    private T Register<T>(T el, Action<T>? refresh, Action<T, double, double>? size) where T : FrameworkElement
+    {
+        _live.Add(new Live
+        {
+            El = new WeakReference<FrameworkElement>(el),
+            Refresh = refresh == null ? null : e => refresh((T)e),
+            Size = size == null ? null : (e, i, r) => { if (e is T t) size(t, i, r); },
+        });
+        return el;
+    }
+
+    // ------------------------------------------------------------ boutons
+
+    private static TextBlock Glyph(string glyph, double size) => BarWindow.GlyphText(glyph, size);
+
+    /// <summary>Un bouton : s'éclaire au survol, comme les icônes du coin de Windows. <paramref name="square"/> = largeur d'une icône du dock.</summary>
+    private Button MakeButton(UIElement content, string tip, bool square = false)
+    {
+        var hover = new Border { Background = Brushes.Transparent, Child = content };
+        var b = new Button
+        {
+            Style = (Style)_owner.FindResource("Flat"), Content = hover, Tag = null, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = tip, Focusable = false,
+        };
+        ToolTipService.SetPlacement(b, PlacementMode.Top);
+        ToolTipService.SetInitialShowDelay(b, 250);
+        var lit = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255));
+        b.MouseEnter += (_, _) => hover.Background = lit;
+        b.MouseLeave += (_, _) => hover.Background = Brushes.Transparent;
+        return b;
+    }
+
+    /// <summary>Taille d'un bouton à survol : la même qu'avant dans les petits docks.</summary>
+    private static void SizeButton(Button b, double icon, double roundness, bool square)
+    {
+        b.Width = square ? icon + 18 : Slot;
+        b.Height = icon + 26;
+        if (b.Content is Border hover)
+        {
+            hover.Height = icon;
+            hover.Width = square ? icon : Slot - 6;
+            hover.CornerRadius = new CornerRadius(16 * roundness);
+        }
+    }
+
+    private Button MakeTray()
+    {
+        var b = MakeButton(Glyph("\uE70E", 17), "Afficher les icônes cachées");
+        b.Click += (_, _) => _owner.ToggleFlyout("tray", () =>
+        {
+            var tray = new TrayWidget(new WidgetConfig { Type = "tray", Size = "m" }) { Compact = true };
+            return (BarWindow.WidgetBody(tray, double.NaN, double.NaN, 16), tray.Dispose);
+        }, b);
+        return Register(b, null, (e, i, r) => SizeButton(e, i, r, false));
+    }
+
+    private Button MakeLang()
+    {
+        var text = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var b = MakeButton(text, "Langue du clavier");
+        b.Click += (_, _) => _owner.ToggleFlyout("lang", () => (_owner.LanguageBody(), null), b);
+        return Register(b, e =>
+        {
+            var hkl = _owner.CurrentLayout();
+            text.Text = BarWindow.LangCode(hkl);
+            e.ToolTip = L.T("Clavier : ") + BarWindow.LangName(hkl) + "\n" + L.T("Windows + Espace pour changer");
+        }, (e, i, r) => SizeButton(e, i, r, false));
+    }
+
+    private Button MakeNetwork()
+    {
+        var glyph = Glyph("", 20);
+        var b = MakeButton(glyph, "Réseau et réglages rapides");
+        // Comme les réglages rapides de Windows (Windows + A) : connexion, tuiles et volume
+        b.Click += (_, _) => _owner.ToggleFlyout("net", () => (QuickSettings.Build(Network, Sound,
+            _owner.CloseFlyout, w => BarWindow.WidgetBody(w, double.NaN, double.NaN, 0)), null), b);
+        return Register(b, e =>
+        {
+            glyph.Text = Network.StateGlyph;
+            glyph.Opacity = Network.Online ? 1 : 0.55;
+            e.ToolTip = Network.Summary;
+        }, (e, i, r) => SizeButton(e, i, r, false));
+    }
+
+    private Button MakeSound()
+    {
+        var glyph = Glyph("", 20);
+        var b = MakeButton(glyph, "Son");
+        // Volume, choix de la sortie et du micro, mélangeur par appli
+        b.Click += (_, _) => _owner.ToggleFlyout("sound", () => (SoundPanel.Build(Sound,
+            _owner.CloseFlyout, w => BarWindow.WidgetBody(w, double.NaN, double.NaN, 0)), null), b);
+        // Comme sur Windows : la molette sur le haut-parleur règle le volume
+        b.MouseWheel += (_, e) =>
+        {
+            if (CoreAudio.Read() is var (v, _, _))
+            {
+                CoreAudio.SetVolume(Math.Clamp(v + (e.Delta > 0 ? 0.02f : -0.02f), 0, 1));
+                CoreAudio.SetMute(false);
+            }
+            e.Handled = true;
+        };
+        return Register(b, e =>
+        {
+            glyph.Text = Sound.VolumeGlyph;
+            e.ToolTip = L.T("Son : ") + Sound.Level;
+        }, (e, i, r) => SizeButton(e, i, r, false));
+    }
+
+    /// <summary>Cloche des notifications (comme le centre de notifications de Windows), avec sa pastille.</summary>
+    private Button MakeBell()
+    {
+        var count = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var badge = new Border
+        {
+            MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 6, 4, 0), Padding = new Thickness(4, 0, 4, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false, Child = count,
+        };
+        var b = MakeButton(new Grid { Children = { Glyph("\uEA8F", 19), badge } }, "Notifications");
+        b.Click += (_, _) => App.Current.ToggleNotifications();
+        return Register(b, e =>
+        {
+            e.Visibility = Theme.Current.NotifBell ? Visibility.Visible : Visibility.Collapsed;
+            int n = Notifications.Unread;
+            count.Text = n > 9 ? "9+" : n.ToString();
+            badge.Background = (Brush)_owner.FindResource("Accent");
+            badge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            e.ToolTip = n > 0 ? (n > 1 ? L.T("Notifications : {0} nouvelles", n) : L.T("Notifications : {0} nouvelle", n)) : L.T("Notifications");
+        }, (e, i, r) => SizeButton(e, i, r, false));
+    }
+
+    private Button MakeBin()
+    {
+        var image = new Image { Stretch = Stretch.Uniform };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Fant);
+        var b = MakeButton(image, "Corbeille", square: true);
+        b.Click += (_, _) => ShellUi.Open("shell:RecycleBinFolder");
+        b.ContextMenu = new ContextMenu { Placement = PlacementMode.Top };
+        b.ContextMenuOpening += (_, _) =>
+        {
+            var m = b.ContextMenu!;
+            m.Items.Clear();
+            m.Items.Add(_owner.MenuEntry("Ouvrir la corbeille", "\uE8E5", () => ShellUi.Open("shell:RecycleBinFolder")));
+            m.Items.Add(_owner.MenuEntry("Vider la corbeille", "\uE74D", EmptyBin, _binCount > 0));
+        };
+        b.Tag = image; // pour retrouver l'image (mode test)
+        bool? shown = null;
+        return Register(b, e =>
+        {
+            bool full = _binCount > 0;
+            e.ToolTip = full ? (_binCount > 1 ? L.T("Corbeille : {0} éléments", _binCount) : L.T("Corbeille : {0} élément", _binCount)) : L.T("Corbeille (vide)");
+            if (shown == full && image.Source != null) return;
+            shown = full;
+            image.Source = BarWindow.BinIcon(full);
+        }, (e, i, r) => { SizeButton(e, i, r, true); image.Width = image.Height = i; });
+    }
+
+    private Button MakePower()
+    {
+        var b = MakeButton(Glyph("\uE7E8", 21), "Arrêter ou redémarrer", square: true);
+        b.ContextMenu = new ContextMenu { Placement = PlacementMode.Top, PlacementTarget = b };
+        foreach (var item in PowerItems()) b.ContextMenu.Items.Add(item);
+        b.Click += (_, _) => b.ContextMenu.IsOpen = true;
+        return Register(b, null, (e, i, r) => SizeButton(e, i, r, true));
+    }
+
+    /// <summary>Le dernier bouton du dock : toutes les applis et les jeux (même menu clic droit que le dock).</summary>
+    private Button MakeApps()
+    {
+        var face = new Border
+        {
+            CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), BorderThickness = new Thickness(1),
+            Child = Glyph("\uE70E", 22),
+        };
+        var b = MakeButton(face, "Toutes les applis et les jeux", square: true);
+        b.Click += (_, _) => App.Current.ExpandPanel(focusSearch: false);
+        b.ContextMenu = new ContextMenu { Placement = PlacementMode.Top };
+        var m = b.ContextMenu;
+        m.Items.Add(new MenuItem { Header = "Afficher le bureau" });
+        m.Items.Add(new MenuItem { Header = "Menu jeux" });
+        m.Items.Add(new Separator());
+        m.Items.Add(new MenuItem { Header = "Paramètres de Nacre" });
+        m.Items.Add(new MenuItem { Header = "Actualiser les applis et les jeux" });
+        m.Items.Add(new MenuItem { Header = "Gestionnaire des tâches" });
+        m.Items.Add(new Separator());
+        m.Items.Add(new MenuItem { Header = "Quitter Nacre (remettre le bureau Windows)" });
+        var actions = new Action[]
+        {
+            WindowTracker.MinimizeAll, App.Current.OpenGameMenu, App.Current.OpenSettings, () => _ = App.Current.Library.LoadAsync(),
+            () => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }), App.Current.Quit,
+        };
+        int a = 0;
+        foreach (var item in m.Items.OfType<MenuItem>())
+        {
+            var act = actions[a++];
+            item.Click += (_, _) => { try { act(); } catch (Exception ex) { App.Log(ex); } };
+        }
+        return Register(b, null, (e, i, r) =>
+        {
+            SizeButton(e, i, r, true);
+            face.CornerRadius = new CornerRadius(16 * r);
+        });
+    }
+
+    private Button MakeSearch()
+    {
+        var b = MakeButton(Glyph("\uE721", 19), "Rechercher", square: true);
+        b.Click += (_, _) => App.Current.ToggleSearch();
+        return Register(b, null, (e, i, r) => SizeButton(e, i, r, true));
+    }
+
+    private static string ClockPattern => Theme.Current.ClockFormat switch
+    {
+        "24s" => "HH:mm:ss",
+        "12" => "h:mm tt",
+        _ => "HH:mm",
+    };
+
+    /// <summary>L'heure et la date (format réglé dans « Horloge »). Un clic ouvre le calendrier.</summary>
+    private Button MakeClock()
+    {
+        var time = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
+        var date = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center };
+        var b = MakeButton(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { time, date } }, "Calendrier");
+        b.Click += (_, _) => _owner.ToggleFlyout("calendar", () =>
+        {
+            var cal = new CalendarWidget(new WidgetConfig { Type = "calendar", Size = "m" });
+            return (BarWindow.WidgetBody(cal, double.NaN, double.NaN, 16), cal.Dispose);
+        }, b);
+        return Register(b, e =>
+        {
+            var now = DateTime.Now;
+            time.Text = now.ToString(ClockPattern, CultureInfo.InvariantCulture);
+            date.Visibility = Theme.Current.ClockDate ? Visibility.Visible : Visibility.Collapsed;
+            date.Text = now.ToString("ddd d MMM", L.Culture);
+        }, (e, i, r) =>
+        {
+            e.Height = i + 26;
+            if (e.Content is Border hover) { hover.Height = i; hover.CornerRadius = new CornerRadius(16 * r); hover.Padding = new Thickness(8, 0, 8, 0); }
+        });
+    }
+
+    /// <summary>Une bande fine de 1 case, tout au bout : un clic réduit toutes les fenêtres.</summary>
+    private Button MakeShowDesktop()
+    {
+        var line = new Border { Width = 2, Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center };
+        var b = MakeButton(line, "Afficher le bureau");
+        b.Click += (_, _) => WindowTracker.MinimizeAll();
+        return Register(b, null, (e, i, r) =>
+        {
+            e.Width = i / 2;
+            e.Height = i + 26;
+            if (e.Content is Border hover) { hover.Height = i; hover.Width = double.NaN; hover.CornerRadius = new CornerRadius(0); }
+        });
+    }
+
+    /// <summary>Un trait vertical, large d'1 case.</summary>
+    private Border MakeSeparator()
+    {
+        var line = new Border { Width = 1, Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center };
+        var cell = new Border { VerticalAlignment = VerticalAlignment.Center, Child = line, IsHitTestVisible = false };
+        return Register(cell, null, (e, i, r) =>
+        {
+            e.Width = i / 2;
+            e.Height = i;
+            line.Height = i * 0.7;
+        });
+    }
+
+    // ------------------------------------------------------------ corbeille
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHQueryRecycleBin(string? root, ref SHQUERYRBINFO info);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? root, uint flags);
+
+    private void QueryBin()
+    {
+        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+        if (SHQueryRecycleBin(null, ref info) == 0) _binCount = info.i64NumItems;
+    }
+
+    /// <summary>Windows demande lui-même confirmation avant de vider.</summary>
+    private void EmptyBin()
+    {
+        SHEmptyRecycleBin(_owner.Hwnd, null, 0);
+        QueryBin();
+        RefreshAll();
+    }
+
+    // ------------------------------------------------------------ alimentation
+
+    [DllImport("powrprof.dll")] private static extern bool SetSuspendState(bool hibernate, bool force, bool wakeupEventsDisabled);
+    [DllImport("user32.dll")] private static extern bool LockWorkStation();
+
+    internal IEnumerable<object> PowerItems()
+    {
+        yield return _owner.MenuEntry("Verrouiller", "\uE72E", () => LockWorkStation());
+        yield return _owner.MenuEntry("Mettre en veille", "\uE708", () => SetSuspendState(false, false, false));
+        yield return _owner.MenuEntry("Se déconnecter", "\uF3B1", () => Run("shutdown", "/l"));
+        yield return new Separator();
+        yield return _owner.MenuEntry("Redémarrer", "\uE777", () => Run("shutdown", "/r /t 0"));
+        yield return _owner.MenuEntry("Arrêter", "\uE7E8", () => Run("shutdown", "/s /t 0"));
+        yield return new Separator();
+        yield return _owner.MenuEntry("Quitter Nacre", "", () => App.Current.Quit());
+    }
+
+    private static void Run(string exe, string args) =>
+        Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true });
+}
