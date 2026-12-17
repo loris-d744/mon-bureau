@@ -46,7 +46,8 @@ public partial class BarWindow
         Closed += (_, _) => _elements.Dispose();
         // Les mini-widgets de la barre : leurs réglages sont recopiés dans la disposition à chaque enregistrement
         Nacre.Services.Settings.Saving += SyncBarWidgets;
-        Closed += (_, _) => { Nacre.Services.Settings.Saving -= SyncBarWidgets; DisposeBarWidgets(); };
+        // Arrêtés avant de se désabonner : la note enregistre son dernier texte en s'arrêtant, il doit encore être recopié
+        Closed += (_, _) => { DisposeBarWidgets(); Nacre.Services.Settings.Saving -= SyncBarWidgets; };
         // --- À droite : icônes cachées, langue, réseau, son, puis la cloche tout à droite ---
         foreach (var t in new[] { BarTypes.Tray, BarTypes.Lang, BarTypes.Network, BarTypes.Sound, BarTypes.Bell })
             RightContent.Children.Add(_elements.Create(t, IconSize));

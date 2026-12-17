@@ -395,17 +395,19 @@ public partial class BarWindow
         double avail = screen - 2 * (BarFloating ? Theme.Current.BarMargin : 0);
         int total = Math.Max(6, (int)Math.Floor((avail - 8) / cell));
         int Span(BarItem i) => BarSpan(i, runAll.Count, per);
+        // Hors édition, un mini-widget de type absent ou inconnu n'est pas placé du tout : ni largeur ni écart (pas de trou)
+        var laid = Editing ? _barItems : _barItems.Where(i => i.Type != BarTypes.Widget || _barWidgets.ContainsKey(i.Id)).ToList();
         // En mode disposition, toute la largeur est offerte (sinon on ne pourrait rien poser dans le vide)
         bool fit = Theme.Current.BarWidth == "fit" && !Editing;
         if (fit)
         {
             // Ajustée au contenu : juste la place des éléments, avec une case entre deux groupes
-            int groups = _barItems.Select(i => i.Anchor).Distinct().Count(a => _barItems.Any(i => i.Anchor == a && i.Type != BarTypes.Flex && i.Gap + Span(i) > 0));
-            int natural = _barItems.Where(i => i.Type != BarTypes.Flex).Sum(i => Math.Max(0, i.Gap) + Span(i)) + Math.Max(0, groups - 1) * 2;
+            int groups = laid.Select(i => i.Anchor).Distinct().Count(a => laid.Any(i => i.Anchor == a && i.Type != BarTypes.Flex && i.Gap + Span(i) > 0));
+            int natural = laid.Where(i => i.Type != BarTypes.Flex).Sum(i => Math.Max(0, i.Gap) + Span(i)) + Math.Max(0, groups - 1) * 2;
             total = Math.Min(total, Math.Max(4, natural));
         }
 
-        var arr = BarGrid.Arrange(_barItems, Span, total, per);
+        var arr = BarGrid.Arrange(laid, Span, total, per);
         _barCells = total;
         _barSpanOf = Span;
         _barPer = per;
