@@ -14,6 +14,9 @@ public static class SettingsWindow
     /// <param name="show">false : la fenêtre est seulement construite (mode test).</param>
     public static Window Open(bool show = true, bool customTab = false, string? page = null)
     {
+        // L'éditeur de la barre et les paramètres ne sont jamais ouverts ensemble : ouvrir les paramètres annule l'éditeur
+        // (la barre redevient comme avant), pour qu'aucun des deux n'enregistre des valeurs que l'autre a changées.
+        if (BarEditor.IsOpen) BarEditor.Current?.Cancel();
         var app = App.Current;
         var s = app.Settings;
         var w = Ui.DarkWindow(null, "Paramètres de Nacre", 920);
@@ -80,7 +83,8 @@ public static class SettingsWindow
         var save = Ui.Button("Enregistrer", primary: true);
         var cancel = Ui.Button("Fermer");
         cancel.Click += (_, _) => w.Close();
-        save.Click += (_, _) =>
+        // « Enregistrer » et « Modifier la disposition… » : mêmes réglages enregistrés ; renvoie vrai si la langue a changé
+        bool Commit()
         {
             saved = true;
             s.Theme = theme.Copy();
@@ -98,8 +102,17 @@ public static class SettingsWindow
             app.RefreshWallpaper();
             if (steamChanged) _ = app.Library.LoadAsync();
             w.Close();
-            if (langChanged) app.Restart();
-        };
+            return langChanged;
+        }
+        save.Click += (_, _) => { if (Commit()) app.Restart(); };
+        // Règle : l'éditeur de la barre et les paramètres ne sont jamais ouverts ensemble.
+        // Ici on enregistre (aperçu compris), on ferme les paramètres, puis on ouvre l'éditeur.
+        void EditLayout()
+        {
+            if (!BarWindow.IsBarMode) { MessageBox.Show(w, T("Choisis d'abord le style « Barre » (page Dock)."), "Nacre"); return; }
+            if (Commit()) { app.Restart(); return; }
+            app.Dispatcher.BeginInvoke(() => { if (app.Bar != null) BarEditor.Open(app.Bar); }, System.Windows.Threading.DispatcherPriority.Background);
+        }
 
         var general = new StackPanel();
         var panel = general;
@@ -137,7 +150,7 @@ public static class SettingsWindow
         {
             nav.Children.Clear();
             var pages = new List<(string name, string glyph, UIElement body)> { ("Général", "", general) };
-            pages.AddRange(Customize(w, () => theme, t => theme = t, Build));
+            pages.AddRange(Customize(w, () => theme, t => theme = t, Build, EditLayout));
             if (!pages.Any(p => p.name == current)) current = "Général";
             foreach (var (name, glyph, body) in pages)
             {
@@ -312,7 +325,7 @@ public static class SettingsWindow
     /// L'onglet « Personnaliser ». Chaque réglage s'applique tout de suite à tout le bureau (aperçu en direct).
     /// <paramref name="host"/> permet de reconstruire l'onglet après « Par défaut ».
     /// </summary>
-    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild)
+    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild, Action onEditLayout)
     {
         var t = get();
         var chip = (Style)Application.Current.Resources["Chip"];
@@ -371,6 +384,9 @@ public static class SettingsWindow
 
         // --- Dock ---
         Page("Dock", "\uE8A9");
+        panel.Children.Add(Section("Style du bureau"));
+        panel.Children.Add(TextChips("style", new[] { ("Dock", "dock"), ("Barre", "bar") }, t.BarMode, v => { t.BarMode = v; Preview(); }));
+        panel.Children.Add(new TextBlock { Text = T("Le dock et la barre gardent chacun leurs r\u00E9glages : tu peux passer de l'un \u00E0 l'autre sans rien perdre."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         panel.Children.Add(Section("Dock"));
         panel.Children.Add(Ui.Label("Taille des icônes"));
         panel.Children.Add(Chips("size", new[] { ("Petite", 48.0), ("Moyenne", 58.0), ("Grande", 68.0), ("Très grande", 76.0) }, t.DockIcon, v => { t.DockIcon = v; Preview(); }));
@@ -386,6 +402,31 @@ public static class SettingsWindow
         panel.Children.Add(TextChips("previews", new[] { ("Affiché", "1"), ("Aucun", "0") }, t.DockPreviews ? "1" : "0", v => { t.DockPreviews = v == "1"; Preview(); }));
         panel.Children.Add(Ui.Label("Applis du dock"));
         panel.Children.Add(DockAppsEditor(dim));
+
+        // --- Barre (style \u00AB Windows \u00BB) ---
+        Page("Barre", "\uE90E");
+        panel.Children.Add(Section("Barre"));
+        panel.Children.Add(new TextBlock { Text = T("Ces r\u00E9glages servent quand le style \u00AB Barre \u00BB est choisi (page Dock)."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(Ui.Label("Position"));
+        panel.Children.Add(TextChips("barpos", new[] { ("Bas", "bottom"), ("Haut", "top") }, t.BarPosition, v => { t.BarPosition = v; Preview(); }));
+        panel.Children.Add(Ui.Label("Forme"));
+        panel.Children.Add(TextChips("barshape", new[] { ("Coll\u00E9e", "docked"), ("Flottante", "floating") }, t.BarShape, v => { t.BarShape = v; Preview(); }));
+        panel.Children.Add(SliderRow("Marge du bord (flottante)", 0, 24, Math.Min(24, t.BarMargin), v => $"{Math.Round(v)} px", v => { t.BarMargin = Math.Round(v); Preview(); }));
+        panel.Children.Add(Ui.Label("Largeur"));
+        panel.Children.Add(TextChips("barwidth", new[] { ("Tout l'\u00E9cran", "full"), ("Ajust\u00E9e au contenu", "fit") }, t.BarWidth, v => { t.BarWidth = v; Preview(); }));
+        panel.Children.Add(SliderRow("Hauteur", 36, 72, t.BarHeight, v => $"{Math.Round(v)} px", v => { t.BarHeight = Math.Round(v); Preview(); }));
+        panel.Children.Add(Ui.Label("Applis"));
+        panel.Children.Add(TextChips("barlabels", new[] { ("Ic\u00F4nes seules", "0"), ("Ic\u00F4nes et noms", "1") }, t.BarLabels ? "1" : "0", v => { t.BarLabels = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Regrouper les fen\u00EAtres d'une m\u00EAme appli"));
+        panel.Children.Add(TextChips("bargroup", new[] { ("Oui", "1"), ("Non", "0") }, t.BarGroupWindows ? "1" : "0", v => { t.BarGroupWindows = v == "1"; Preview(); }));
+        panel.Children.Add(Ui.Label("Affichage de la barre"));
+        panel.Children.Add(Chips("barhide", new[] { ("Se cache quand une fen\u00EAtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.BarAutoHide ? 1 : 0, v => { t.BarAutoHide = v > 0.5; Preview(); }));
+        var editLayout = Ui.Button("Modifier la disposition\u2026");
+        editLayout.Margin = new Thickness(0, 16, 0, 0);
+        editLayout.HorizontalAlignment = HorizontalAlignment.Left;
+        editLayout.Click += (_, _) => onEditLayout();
+        panel.Children.Add(editLayout);
+        panel.Children.Add(new TextBlock { Text = T("Enregistre tes r\u00E9glages, ferme les param\u00E8tres et ouvre l'\u00E9diteur de la barre."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
 
         // --- Dynamic Island ---
         Page("Dynamic Island", "\uE7C4");
