@@ -67,8 +67,60 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 5. La publication lance `.github/workflows/construire.yml` sur GitHub : une fois SignPath configuré
    (voir `docs/signature.md`), il remplace le zip par une version signée, après approbation dans SignPath.
 
+- Corriger une version déjà publiée sans en créer une nouvelle (seulement si l'utilisateur le demande) :
+  refaire le zip, le tester, puis `gh release upload vX.YY artifacts/Nacre-vX.YY.zip --clobber` ; notes avec
+  `gh release edit vX.YY --notes-file …`. Le tag ne bouge pas.
+
 ## Où on en est
 
-- Dernière version publiée : **v1.1** (langues, mises à jour automatiques, aperçu des fenêtres, clic droit dans la recherche).
+- Dernière version publiée : **v1.2** (renommage en Nacre). Son zip a été remplacé plusieurs fois à la demande
+  de l'utilisateur pour des corrections (menu des icônes cachées, « Terminer la tâche » dans le dock,
+  menu Xbox, éclairage nocturne). Dernier commit concerné : `2641025`.
+- Rien en cours : la dernière demande était « laisse comme ça c'est parfait ».
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).
+- Signature (SignPath) : la demande et la création du compte sont à faire par l'utilisateur lui-même.
+
+## Points délicats (déjà rencontrés)
+
+### Icônes cachées (`Views/ShellWidgets.cs`)
+- Le volet est un `Popup` WPF (`StaysOpen=false`) : il se ferme dès qu'une autre fenêtre prend la main.
+  `HoldFlyout` le garde ouvert tant que le menu clic droit d'une appli est ouvert.
+- Certaines applis (Xbox : `XboxPcTrayMenuHost`) ouvrent leur menu hors de l'écran. `BringMenuOnScreen`
+  ramène la fenêtre au premier plan au-dessus de l'icône si elle dépasse de l'écran virtuel.
+
+### Éclairage nocturne (`Views/QuickSettings.cs` : `NightLight`, `ModernNightLight`)
+- Sur les Windows récents (Insider 26300, déc. 2026), Windows **n'utilise plus** la valeur du registre
+  CloudStore `…bluelightreductionstate`. Les nouvelles clés `{guid}$…bluelightreductionstateperdevice`
+  ne bougent pas non plus, et basculer dans les Paramètres ne change **rien** dans le registre ni dans
+  aucun fichier. `SettingsHandlers_Display.dll` (GetSetting / SetValue / Invoke) n'atteint que l'ancien
+  réglage quand on l'appelle hors des Paramètres. Inutile de refouiller ces pistes.
+- Solution retenue : ouvrir `ms-settings:nightlight` **cachée** et appuyer sur le bouton par UI Automation
+  (AutomationId `SystemSettings_Display_BlueLight_ManualToggleOn_Button` / `…ManualToggleOff_Button`,
+  identiques dans toutes les langues), puis fermer la page si elle n'était pas déjà ouverte.
+  - La fenêtre se cache dès sa création grâce à `SetWinEventHook` (EVENT_OBJECT_CREATE…SHOW) : sur la
+    `ApplicationFrameWindow`, styles `WS_EX_LAYERED | WS_EX_TOOLWINDOW` et opacité 0, puis déplacée à -32000.
+  - **Ne toucher que la `ApplicationFrameWindow`** : rendre transparente la CoreWindow de SystemSettings
+    casse UI Automation (la page reste ouverte et invisible ; il a fallu la fermer avec WM_CLOSE).
+  - La page Paramètres se reconnaît parce qu'UI Automation y trouve un enfant du processus SystemSettings
+    (la recherche par AUMID ou par FindWindowEx d'une CoreWindow n'a pas marché).
+  - Fil STA dédié, priorité haute, boucle de messages avec `MsgWaitForMultipleObjectsEx` pour réagir tout de suite.
+  - `WindowTracker.Ignore(h, true)` empêche l'icône d'apparaître dans le dock pendant l'opération.
+  - Le volet des réglages rapides reste ouvert pendant l'opération (`StaysOpen` forcé puis rendu).
+  - L'état allumé/éteint ne se lit plus : Nacre le garde en mémoire.
+  - Sur les anciens Windows (pas de clé `…perdevice`), on garde l'ancienne méthode par le registre.
+
+### Tests à l'écran
+- Les captures de l'outil de contrôle de l'ordinateur masquent par un rectangle gris les fenêtres non
+  autorisées, même transparentes : pour vérifier qu'une fenêtre est invisible, utiliser plutôt une petite
+  appli de test qui capture l'écran (`CopyFromScreen`) et compare les images.
+- Le fond d'écran animé (Wallpaper Engine) fausse les comparaisons d'images : vérifier à l'œil les cas douteux.
+- Le dock se cache tout seul : amener la souris tout en bas de l'écran pour le faire sortir avant de cliquer.
+- Si un clic échoue avec « le pointeur n'est pas où Claude l'a mis », l'utilisateur bouge sans doute la
+  souris : arrêter les clics et tester autrement (par exemple appeler le code de Nacre.dll par réflexion).
+- Le build échoue si la copie de debug tourne encore : la fermer avec `--quitter` d'abord.
+
+### Outils
+- Perl sur des fichiers en CRLF : utiliser `\r?\n` ; choisir un délimiteur comme `q|…|` quand le code
+  contient `~` ou des accolades.
+- L'avertissement git « LF will be replaced by CRLF » est sans gravité.
