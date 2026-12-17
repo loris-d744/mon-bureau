@@ -46,6 +46,29 @@ public partial class BarWindow
     private Button? _barMore;
     private bool? _barShown;
     private double _barScale = 1;
+    /// <summary>Dernier calcul : nombre de cases de la barre et largeur de chaque élément (pour le mode disposition).</summary>
+    private int _barCells;
+    private Func<BarItem, int> _barSpanOf = _ => 0;
+
+    // ------------------------------------------------------------ pour le mode disposition (BarEditor)
+
+    /// <summary>
+    /// Disposition en cours de modification (mode disposition) : la barre l'affiche telle quelle, à la place de
+    /// <c>Settings.BarItems</c>, sans rien enregistrer. null = la disposition enregistrée.
+    /// </summary>
+    internal List<BarItem>? EditingItems { get; set; }
+    /// <summary>Le mode disposition est ouvert sur cette barre.</summary>
+    internal bool Editing => EditingItems != null;
+    /// <summary>La toile de la barre : ses coordonnées sont celles de la grille (une case = <see cref="Cell"/>).</summary>
+    internal Canvas BarSurface => BarCanvas;
+    /// <summary>Nombre de cases de la barre au dernier placement.</summary>
+    internal int BarCells => _barCells;
+    /// <summary>Largeur en cases de chaque élément, telle que le dernier placement l'a comptée.</summary>
+    internal Func<BarItem, int> BarSpanOf => _barSpanOf;
+    /// <summary>Les éléments posés et leur case sur la toile.</summary>
+    internal IEnumerable<(BarItem Item, FrameworkElement Host)> BarHosts => _barParts.Select(p => (p.Item, (FrameworkElement)p.Host));
+    /// <summary>La barre vient d'être replacée (le mode disposition redessine ses repères).</summary>
+    internal event Action? BarLaidOut;
 
     // ------------------------------------------------------------ dock ou barre
 
@@ -113,7 +136,7 @@ public partial class BarWindow
     {
         ClearBar();
         if (!IsBarMode) return;
-        _barItems = BarLayout.Sanitize(App.Current.Settings?.BarItems);
+        _barItems = EditingItems ?? BarLayout.Sanitize(App.Current.Settings?.BarItems);
         foreach (var item in _barItems)
         {
             var host = new Border { VerticalAlignment = VerticalAlignment.Top };
@@ -132,11 +155,18 @@ public partial class BarWindow
                     case BarTypes.Flex:
                     case BarTypes.Widget: // les mini-widgets arrivent plus tard : leur place reste vide
                         break;
+                    case BarTypes.Search when item.Data.GetValueOrDefault("style") == "field":
+                        el = MakeSearchField();
+                        el.HorizontalAlignment = HorizontalAlignment.Center;
+                        el.VerticalAlignment = VerticalAlignment.Center;
+                        host.Child = el;
+                        break;
                     default:
                         el = _elements.Create(item.Type, BarIcon);
                         _barElements.Add(el);
                         el.HorizontalAlignment = HorizontalAlignment.Center;
                         el.VerticalAlignment = VerticalAlignment.Center;
+                        if (item.Type == BarTypes.Clock) SetClockLines(el, item.Data.GetValueOrDefault("lines") == "1");
                         host.Child = el;
                         break;
                 }
@@ -164,6 +194,43 @@ public partial class BarWindow
         _barSingles.Clear();
         _barHidden.Clear();
         _barMore = null;
+    }
+
+    /// <summary>La recherche en forme de champ (réglage de l'élément « Recherche ») : un clic ouvre la recherche.</summary>
+    private Button MakeSearchField()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+        row.Children.Add(GlyphText("", 14));
+        row.Children.Add(new TextBlock
+        {
+            Text = "Rechercher", FontSize = 13, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255)), TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var field = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)),
+            BorderThickness = new Thickness(1), Child = row, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var b = new Button { Style = (Style)FindResource("Flat"), Content = field, Focusable = false, ToolTip = "Rechercher" };
+        ToolTipService.SetInitialShowDelay(b, 250);
+        var lit = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255));
+        var rest = field.Background;
+        b.MouseEnter += (_, _) => field.Background = lit;
+        b.MouseLeave += (_, _) => field.Background = rest;
+        b.Click += (_, _) => App.Current.ToggleSearch();
+        return b;
+    }
+
+    /// <summary>L'heure sur une ligne (heure et date côte à côte) ou sur deux (date dessous).</summary>
+    private static void SetClockLines(FrameworkElement clock, bool oneLine)
+    {
+        if (clock is not Button { Content: Border { Child: StackPanel p } }) return;
+        p.Orientation = oneLine ? Orientation.Horizontal : Orientation.Vertical;
+        foreach (var t in p.Children.OfType<TextBlock>().Skip(1))
+        {
+            t.Margin = oneLine ? new Thickness(8, 0, 0, 0) : new Thickness(0);
+            t.VerticalAlignment = VerticalAlignment.Center;
+        }
     }
 
     private ItemsControl BarList(ObservableCollection<DockEntry> source) => new()
@@ -211,6 +278,13 @@ public partial class BarWindow
                     hover.Height = h - 4;
                     hover.CornerRadius = new CornerRadius(6 * Glass.Roundness);
                     if (p.Item.Type == BarTypes.ShowDesktop) hover.CornerRadius = new CornerRadius(0);
+                    // Le champ de recherche : une pilule un peu moins haute que la barre
+                    if (p.Item.Type == BarTypes.Search && p.Item.Data.GetValueOrDefault("style") == "field")
+                    {
+                        hover.Width = Math.Max(1, el.Width - 8);
+                        hover.Height = h - 10;
+                        hover.CornerRadius = new CornerRadius((h - 10) / 2 * Glass.Roundness);
+                    }
                 }
                 break;
         }
@@ -256,12 +330,16 @@ public partial class BarWindow
         {
             case BarTypes.Pinned:
                 bool labels = Theme.Current.BarLabels;
-                return _pinned.Sum(p => labels && p.IsRunning ? perWindow : 2);
+                int pinned = _pinned.Sum(p => labels && p.IsRunning ? perWindow : 2);
+                // Mode disposition : même vide, la liste garde une place pour qu'on puisse la saisir
+                return Editing ? Math.Max(2, pinned) : pinned;
             case BarTypes.Running:
-                return windows * perWindow;
+                return Editing ? Math.Max(2, windows * perWindow) : windows * perWindow;
             case BarTypes.Flex:
-            case BarTypes.Widget:
                 return 0;
+            case BarTypes.Widget:
+                // Les mini-widgets ne s'affichent pas encore (tâche 6) : seul le mode disposition leur donne leur place
+                return Editing ? Math.Clamp(i.Span, 3, 8) : 0;
             case BarTypes.Clock:
                 var part = _barParts.FirstOrDefault(p => p.Item == i);
                 if (part?.Element is not FrameworkElement el) return i.Span;
@@ -281,9 +359,9 @@ public partial class BarWindow
     private string? _clockKey;
     private int _clockSpan;
 
-    /// <summary>Les textes affichés par l'heure (heure, date et si la date se voit).</summary>
+    /// <summary>Les textes affichés par l'heure (heure, date et si la date se voit) et sa disposition (une ou deux lignes).</summary>
     private static string ClockKey(FrameworkElement el) =>
-        el is Button { Content: Border { Child: Panel p } } ? string.Join("|", p.Children.OfType<TextBlock>().Select(t => t.Text + t.Visibility)) : "";
+        el is Button { Content: Border { Child: Panel p } } ? string.Join("|", p.Children.OfType<TextBlock>().Select(t => t.Text + t.Visibility)) + "|" + (p as StackPanel)?.Orientation : "";
 
     /// <summary>
     /// Pose chaque élément à sa case (<see cref="BarGrid.Arrange"/>). Appelé quand les fenêtres ouvertes changent
@@ -301,7 +379,8 @@ public partial class BarWindow
         double avail = screen - 2 * (BarFloating ? Theme.Current.BarMargin : 0);
         int total = Math.Max(6, (int)Math.Floor((avail - 8) / cell));
         int Span(BarItem i) => BarSpan(i, runAll.Count, per);
-        bool fit = Theme.Current.BarWidth == "fit";
+        // En mode disposition, toute la largeur est offerte (sinon on ne pourrait rien poser dans le vide)
+        bool fit = Theme.Current.BarWidth == "fit" && !Editing;
         if (fit)
         {
             // Ajustée au contenu : juste la place des éléments, avec une case entre deux groupes
@@ -311,6 +390,8 @@ public partial class BarWindow
         }
 
         var arr = BarGrid.Arrange(_barItems, Span, total, per);
+        _barCells = total;
+        _barSpanOf = Span;
         var at = arr.Places.ToDictionary(p => p.Id);
 
         // Fenêtres ouvertes : celles qui tiennent, puis le bouton « plus » pour les autres
@@ -345,6 +426,7 @@ public partial class BarWindow
         }
         BarRoot.HorizontalAlignment = fit ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         BarRoot.Width = fit ? cells * cell * Math.Min(1, arr.Scale) + cell : double.NaN;
+        BarLaidOut?.Invoke();
     }
 
     /// <summary>Met la liste affichée à jour sans tout recréer (les icônes déjà là ne clignotent pas).</summary>

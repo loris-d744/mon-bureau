@@ -52,6 +52,10 @@ public partial class BarWindow : Window
     {
         InitializeComponent();
         ExpandButton.ContextMenu = BuildAppsMenu();
+        // Clic droit sur un endroit libre de la barre : le même menu (avec « Modifier la barre »), là où est la souris
+        var barMenu = BuildAppsMenu();
+        barMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        BarRoot.ContextMenu = barMenu;
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
@@ -507,15 +511,19 @@ public partial class BarWindow : Window
     internal ContextMenu BuildAppsMenu()
     {
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
-        void Entry(string header, Action action)
+        MenuItem Entry(string header, Action action)
         {
             var item = new MenuItem { Header = header };
             item.Click += (_, _) => { try { action(); } catch (Exception ex) { App.Log(ex); } };
             menu.Items.Add(item);
+            return item;
         }
         Entry("Afficher le bureau", WindowTracker.MinimizeAll);
         Entry("Menu jeux", () => App.Current.OpenGameMenu());
         menu.Items.Add(new Separator());
+        // Seulement en mode Barre (le dock n'a pas de disposition à modifier)
+        var edit = Entry("Modifier la barre", () => BarEditor.Open(this));
+        menu.Opened += (_, _) => edit.Visibility = IsBarMode && !BarEditor.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         Entry("Paramètres de Nacre", () => App.Current.OpenSettings());
         Entry("Actualiser les applis et les jeux", () => _ = App.Current.Library.LoadAsync());
         Entry("Gestionnaire des tâches", () => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }));

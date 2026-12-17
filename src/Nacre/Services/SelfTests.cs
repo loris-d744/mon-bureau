@@ -155,5 +155,21 @@ public static class SelfTests
         });
         yield return Check("Sanitize_Empty", () =>
             BarLayout.Sanitize(new()).Any(i => i.Type == BarTypes.Apps) ? null : "pas d'accès aux applis");
+        yield return Check("ApplyDrop_KeepsNeighbour", () =>
+        {
+            var c = It("C", "x", "left");
+            var items = new List<BarItem> { It("A", "x", "left"), It("B", "x", "left", 4), c };
+            BarGrid.ApplyDrop(items, c, BarGrid.DropAt(items, "C", 3, Spans(), 40));
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            return Eq(string.Join(",", items.Select(i => i.Id)), "A,C,B", "ordre") ?? Eq(P(a, "C").Start, 3, "C") ?? Eq(P(a, "B").Start, 6, "B");
+        });
+        yield return Check("Resize_KeepsNeighbour", () =>
+        {
+            var w = It("W", BarTypes.Widget, "left", 0, 3);
+            var items = new List<BarItem> { w, It("B", "x", "left", 4) };
+            BarGrid.Resize(items, w, 5);
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            return Eq(P(a, "W").Span, 5, "largeur") ?? Eq(P(a, "B").Start, 7, "B");
+        });
     }
 }

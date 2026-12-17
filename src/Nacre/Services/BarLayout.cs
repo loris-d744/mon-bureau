@@ -244,4 +244,38 @@ public static class BarGrid
         }
         return (anchor, index, gap, delta);
     }
+
+    /// <summary>
+    /// Applique un dépôt calculé par <see cref="DropAt"/> : l'élément quitte sa place (s'il était déjà dans la liste),
+    /// prend l'ancre et l'écart donnés et se range à son rang dans l'ancre ; l'élément qui le suit voit son écart corrigé
+    /// pour rester où il était.
+    /// </summary>
+    public static void ApplyDrop(List<BarItem> items, BarItem moving, (string anchor, int index, int gap, int nextGapDelta) drop)
+    {
+        items.Remove(moving);
+        var group = items.Where(i => i.Anchor == drop.anchor).ToList();
+        moving.Anchor = drop.anchor;
+        moving.Gap = Math.Max(0, drop.gap);
+        int index = Math.Clamp(drop.index, 0, group.Count);
+        if (index < group.Count)
+        {
+            var next = group[index];
+            next.Gap = Math.Max(0, next.Gap + drop.nextGapDelta);
+            items.Insert(items.IndexOf(next), moving);
+        }
+        else if (group.Count > 0) items.Insert(items.IndexOf(group[^1]) + 1, moving);
+        else items.Add(moving);
+    }
+
+    /// <summary>
+    /// Change la largeur d'un élément ; l'élément qui le suit dans la même ancre prend ou rend la différence sur son écart
+    /// (tant qu'il le peut) pour ne pas bouger.
+    /// </summary>
+    public static void Resize(List<BarItem> items, BarItem item, int span)
+    {
+        int delta = span - item.Span;
+        item.Span = span;
+        var next = items.SkipWhile(i => i != item).Skip(1).FirstOrDefault(i => i.Anchor == item.Anchor);
+        if (next != null) next.Gap = Math.Max(0, next.Gap - delta);
+    }
 }

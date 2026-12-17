@@ -107,7 +107,8 @@ public partial class BarWindow
         // En plein écran (jeu, vidéo) on regarde moins souvent : le jeu garde toute la puissance
         var wanted = TimeSpan.FromMilliseconds(FullScreenApp ? 150 : AutoHide && _covered || cornersHidable ? 50 : 200);
         if (_edgeTimer.Interval != wanted) _edgeTimer.Interval = wanted;
-        if (!AutoHide || !_covered)
+        // Pendant le mode disposition, la barre reste affichée
+        if (!AutoHide || !_covered || Editing)
         {
             if (!_shown) Reveal();
             return;

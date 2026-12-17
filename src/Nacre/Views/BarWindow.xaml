@@ -152,7 +152,8 @@
         <Border x:Name="BarShadow" Background="#C0000000">
             <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="4" Opacity="0.35" Direction="270"/></Border.Effect>
         </Border>
-        <local:Glass x:Name="BarGlass" CornerRadius="0">
+        <!-- Fond presque invisible : les endroits libres de la barre prennent les clics (clic droit > « Modifier la barre ») -->
+        <local:Glass x:Name="BarGlass" CornerRadius="0" Background="#01000000">
             <Canvas x:Name="BarCanvas" HorizontalAlignment="Left" VerticalAlignment="Top"/>
         </local:Glass>
     </Grid>
