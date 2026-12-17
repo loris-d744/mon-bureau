@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -479,12 +479,28 @@ public partial class BarWindow : Window
         Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(visible ? 1 : 0, TimeSpan.FromMilliseconds(ms)));
     }
 
-    private void ShowDesktop_Click(object sender, RoutedEventArgs e) => WindowTracker.MinimizeAll();
-    private void Games_Click(object sender, RoutedEventArgs e) => App.Current.OpenGameMenu();
-    private void Settings_Click(object sender, RoutedEventArgs e) => App.Current.OpenSettings();
-    private void Refresh_Click(object sender, RoutedEventArgs e) => _ = App.Current.Library.LoadAsync();
-    private void TaskMgr_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
-    private void Quit_Click(object sender, RoutedEventArgs e) => App.Current.Quit();
+    /// <summary>
+    /// Le menu clic droit du bouton « applis et jeux » : construit ici, une seule fois, pour le dock et pour la barre.
+    /// </summary>
+    internal ContextMenu BuildAppsMenu()
+    {
+        var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        void Entry(string header, Action action)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => { try { action(); } catch (Exception ex) { App.Log(ex); } };
+            menu.Items.Add(item);
+        }
+        Entry("Afficher le bureau", WindowTracker.MinimizeAll);
+        Entry("Menu jeux", () => App.Current.OpenGameMenu());
+        menu.Items.Add(new Separator());
+        Entry("Paramètres de Nacre", () => App.Current.OpenSettings());
+        Entry("Actualiser les applis et les jeux", () => _ = App.Current.Library.LoadAsync());
+        Entry("Gestionnaire des tâches", () => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }));
+        menu.Items.Add(new Separator());
+        Entry("Quitter Nacre (remettre le bureau Windows)", () => App.Current.Quit());
+        return menu;
+    }
 
     // ------------------------------------------------------------ mode test (--capture)
 

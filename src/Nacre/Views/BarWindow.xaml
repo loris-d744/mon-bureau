@@ -93,18 +93,6 @@
                 <Border Width="1" Height="50" Background="#40FFFFFF" Margin="8,0" VerticalAlignment="Center"/>
                 <Button x:Name="ExpandButton" Style="{StaticResource Flat}" Width="{DynamicResource DockSlotSize}" Height="{DynamicResource DockButtonHeight}" VerticalAlignment="Center"
                         Click="Expand_Click" ToolTip="Toutes les applis et les jeux" ToolTipService.Placement="Top">
-                    <Button.ContextMenu>
-                        <ContextMenu Placement="Top">
-                            <MenuItem Header="Afficher le bureau" Click="ShowDesktop_Click"/>
-                            <MenuItem Header="Menu jeux" Click="Games_Click"/>
-                            <Separator/>
-                            <MenuItem Header="Paramètres de Nacre" Click="Settings_Click"/>
-                            <MenuItem Header="Actualiser les applis et les jeux" Click="Refresh_Click"/>
-                            <MenuItem Header="Gestionnaire des tâches" Click="TaskMgr_Click"/>
-                            <Separator/>
-                            <MenuItem Header="Quitter Nacre (remettre le bureau Windows)" Click="Quit_Click"/>
-                        </ContextMenu>
-                    </Button.ContextMenu>
                     <Border Width="{DynamicResource DockIconSize}" Height="{DynamicResource DockIconSize}" CornerRadius="16" Background="#26FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1">
                         <TextBlock Text="&#xE70E;" FontFamily="{StaticResource IconFont}" FontSize="22"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>

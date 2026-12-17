@@ -43,6 +43,7 @@ public partial class BarWindow
     private void BuildCorners()
     {
         _elements = new BarElements(this);
+        Closed += (_, _) => _elements.Dispose();
         // --- À droite : icônes cachées, langue, réseau, son, puis la cloche tout à droite ---
         foreach (var t in new[] { BarTypes.Tray, BarTypes.Lang, BarTypes.Network, BarTypes.Sound, BarTypes.Bell })
             RightContent.Children.Add(_elements.Create(t, IconSize));

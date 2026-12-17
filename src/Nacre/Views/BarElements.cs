@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,34 +13,52 @@ namespace Nacre.Views;
 /// <summary>
 /// Les boutons partagés entre les petits docks et la barre : corbeille, alimentation, icônes cachées, langue, réseau, son,
 /// cloche, applis et jeux, recherche, heure, afficher le bureau, séparateur.
-/// Chaque appel à <see cref="Create"/> donne un nouvel exemplaire ; <see cref="Update"/> les rafraîchit tous
-/// (la liste ne garde que des références faibles : un exemplaire abandonné disparaît tout seul).
+/// Chaque appel à <see cref="Create"/> donne un nouvel exemplaire, suivi par cette classe jusqu'à ce qu'on le libère :
+/// <see cref="Update"/> et <see cref="ApplySize"/> les parcourent tous. Quand la barre démonte ses éléments, elle appelle
+/// <see cref="Release"/> (un élément) ou <see cref="ReleaseAll"/> (tous, ou ceux que filtre le paramètre) pour qu'ils ne soient plus rafraîchis.
+/// La liste ne garde que des références faibles et l'état de chaque élément est attaché à lui : un exemplaire abandonné
+/// sans libération est tout de même ramassé et retiré de la liste.
 /// </summary>
-internal sealed class BarElements
+internal sealed class BarElements : IDisposable
 {
     /// <summary>Largeur d'un bouton non carré (langue, réseau, son…) : comme avant dans les petits docks.</summary>
     private const double Slot = 54;
 
+    /// <summary>Fonctions d'un exemplaire. Rangées dans <see cref="_state"/> (clé faible) : rien ne retient l'élément.</summary>
     private sealed class Live
     {
-        public WeakReference<FrameworkElement> El = null!;
+        public string Type = "";
         public Action<FrameworkElement>? Refresh;
         public Action<FrameworkElement, double, double>? Size;
     }
 
     private readonly BarWindow _owner;
-    private readonly List<Live> _live = new();
+    private readonly List<WeakReference<FrameworkElement>> _refs = new();
+    private readonly ConditionalWeakTable<FrameworkElement, Live> _state = new();
+    private readonly Action _onTheme, _onNotifications;
     private SoundWidget? _sound;
     private NetworkWidget? _network;
     private long _binCount;
     private int _tick;
+    private bool _disposed;
 
     public BarElements(BarWindow owner)
     {
         _owner = owner;
-        // La cloche et son pastille suivent les notifications et le thème, quel que soit l'exemplaire
-        Notifications.Changed += () => _owner.Dispatcher.BeginInvoke(RefreshAll);
-        Theme.Changed += RefreshAll;
+        _onTheme = RefreshAll;
+        // Une notification arrive : seule la cloche change
+        _onNotifications = () => _owner.Dispatcher.BeginInvoke(() => RefreshType(BarTypes.Bell));
+        Notifications.Changed += _onNotifications;
+        Theme.Changed += _onTheme;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Notifications.Changed -= _onNotifications;
+        Theme.Changed -= _onTheme;
+        ReleaseAll();
     }
 
     internal SoundWidget Sound => _sound ??= new SoundWidget(new WidgetConfig { Type = "sound", Size = "m" });
@@ -48,8 +67,7 @@ internal sealed class BarElements
 
     /// <summary>Le premier bouton vivant de ce type (pour le mode test).</summary>
     internal Button? Find(string type) =>
-        _live.Where(l => l.El.TryGetTarget(out var e) && e is Button b && b.Name == "bar_" + type)
-             .Select(l => l.El.TryGetTarget(out var e) ? e as Button : null).FirstOrDefault();
+        Snapshot().Where(x => x.live.Type == type).Select(x => x.el as Button).FirstOrDefault(b => b != null);
 
     /// <summary>Taille de l'icône de la corbeille du premier exemplaire (pour le mode test).</summary>
     internal int BinImagePixels => Find(BarTypes.Bin)?.Tag is Image { Source: System.Windows.Media.Imaging.BitmapSource bs } ? bs.PixelWidth : 0;
@@ -75,10 +93,12 @@ internal sealed class BarElements
             BarTypes.Separator => MakeSeparator(),
             _ => throw new ArgumentException("Type d'élément inconnu : " + type, nameof(type)),
         };
-        if (el is Button b) b.Name = "bar_" + type;
-        var live = _live.LastOrDefault(l => l.El.TryGetTarget(out var t) && ReferenceEquals(t, el));
-        live?.Size?.Invoke(el, iconSize, Glass.Roundness);
-        live?.Refresh?.Invoke(el);
+        if (_state.TryGetValue(el, out var live))
+        {
+            live.Type = type;
+            live.Size?.Invoke(el, iconSize, Glass.Roundness);
+            live.Refresh?.Invoke(el);
+        }
         return el;
     }
 
@@ -92,27 +112,52 @@ internal sealed class BarElements
     /// <summary>Taille et arrondi de tous les exemplaires (onglet « Personnaliser »).</summary>
     public void ApplySize(double iconSize, double roundness)
     {
-        foreach (var l in Snapshot())
-            if (l.Size != null && l.El.TryGetTarget(out var e)) l.Size(e, iconSize, roundness);
+        foreach (var (el, live) in Snapshot()) live.Size?.Invoke(el, iconSize, roundness);
     }
 
-    private List<Live> Snapshot()
+    /// <summary>Arrête de suivre un élément (la barre l'appelle quand elle le retire de son contenu).</summary>
+    public void Release(FrameworkElement element)
     {
-        _live.RemoveAll(l => !l.El.TryGetTarget(out _));
-        return _live.ToList();
+        _refs.RemoveAll(r => !r.TryGetTarget(out var e) || ReferenceEquals(e, element));
+        _state.Remove(element);
+    }
+
+    /// <summary>Arrête de suivre tous les éléments, ou seulement ceux pour lesquels <paramref name="where"/> renvoie vrai
+    /// (par exemple « ceux qui sont dans la barre », pour laisser les petits docks tranquilles).</summary>
+    public void ReleaseAll(Func<FrameworkElement, bool>? where = null)
+    {
+        foreach (var (el, _) in Snapshot())
+            if (where == null || where(el)) Release(el);
+    }
+
+    private List<(FrameworkElement el, Live live)> Snapshot()
+    {
+        var list = new List<(FrameworkElement, Live)>();
+        _refs.RemoveAll(r =>
+        {
+            if (!r.TryGetTarget(out var e) || !_state.TryGetValue(e, out var live)) return true;
+            list.Add((e, live));
+            return false;
+        });
+        return list;
     }
 
     private void RefreshAll()
     {
-        foreach (var l in Snapshot())
-            if (l.Refresh != null && l.El.TryGetTarget(out var e)) l.Refresh(e);
+        foreach (var (el, live) in Snapshot()) live.Refresh?.Invoke(el);
+    }
+
+    private void RefreshType(string type)
+    {
+        foreach (var (el, live) in Snapshot())
+            if (live.Type == type) live.Refresh?.Invoke(el);
     }
 
     private T Register<T>(T el, Action<T>? refresh, Action<T, double, double>? size) where T : FrameworkElement
     {
-        _live.Add(new Live
+        _refs.Add(new WeakReference<FrameworkElement>(el));
+        _state.Add(el, new Live
         {
-            El = new WeakReference<FrameworkElement>(el),
             Refresh = refresh == null ? null : e => refresh((T)e),
             Size = size == null ? null : (e, i, r) => { if (e is T t) size(t, i, r); },
         });
@@ -273,7 +318,7 @@ internal sealed class BarElements
         return Register(b, null, (e, i, r) => SizeButton(e, i, r, true));
     }
 
-    /// <summary>Le dernier bouton du dock : toutes les applis et les jeux (même menu clic droit que le dock).</summary>
+    /// <summary>Toutes les applis et les jeux (même menu clic droit que le dock : <see cref="BarWindow.BuildAppsMenu"/>).</summary>
     private Button MakeApps()
     {
         var face = new Border
@@ -284,27 +329,7 @@ internal sealed class BarElements
         };
         var b = MakeButton(face, "Toutes les applis et les jeux", square: true);
         b.Click += (_, _) => App.Current.ExpandPanel(focusSearch: false);
-        b.ContextMenu = new ContextMenu { Placement = PlacementMode.Top };
-        var m = b.ContextMenu;
-        m.Items.Add(new MenuItem { Header = "Afficher le bureau" });
-        m.Items.Add(new MenuItem { Header = "Menu jeux" });
-        m.Items.Add(new Separator());
-        m.Items.Add(new MenuItem { Header = "Paramètres de Nacre" });
-        m.Items.Add(new MenuItem { Header = "Actualiser les applis et les jeux" });
-        m.Items.Add(new MenuItem { Header = "Gestionnaire des tâches" });
-        m.Items.Add(new Separator());
-        m.Items.Add(new MenuItem { Header = "Quitter Nacre (remettre le bureau Windows)" });
-        var actions = new Action[]
-        {
-            WindowTracker.MinimizeAll, App.Current.OpenGameMenu, App.Current.OpenSettings, () => _ = App.Current.Library.LoadAsync(),
-            () => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }), App.Current.Quit,
-        };
-        int a = 0;
-        foreach (var item in m.Items.OfType<MenuItem>())
-        {
-            var act = actions[a++];
-            item.Click += (_, _) => { try { act(); } catch (Exception ex) { App.Log(ex); } };
-        }
+        b.ContextMenu = _owner.BuildAppsMenu();
         return Register(b, null, (e, i, r) =>
         {
             SizeButton(e, i, r, true);
