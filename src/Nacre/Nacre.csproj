@@ -11,8 +11,8 @@
     <AssemblyName>Nacre</AssemblyName>
     <RootNamespace>Nacre</RootNamespace>
     <Product>Nacre</Product>
-    <Version>1.2.0</Version>
-    <InformationalVersion>1.2</InformationalVersion>
+    <Version>1.3.0</Version>
+    <InformationalVersion>1.3</InformationalVersion>
     <Company>Nacre</Company>
     <Description>Nacre - un bureau Windows épuré et moderne</Description>
     <ApplicationIcon>Assets\Nacre.ico</ApplicationIcon>

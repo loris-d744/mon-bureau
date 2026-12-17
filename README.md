@@ -21,7 +21,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **Nacre-v1.2.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **Nacre-v1.3.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer Nacre**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -35,6 +35,17 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 `LISEZ-MOI.txt` du zip.
 
 ---
+
+## Nouveau dans la v1.3
+
+- **Dock ou Barre** : garde le dock façon Mac ou passe à une **barre façon Windows** entièrement personnalisable
+  (en haut ou en bas, collée ou flottante, hauteur, transparence, couleur, liseré, taille des icônes).
+- **Range ta barre comme tu veux** : clic droit > **Modifier la barre**, puis glisse les éléments ; une grille invisible
+  les aligne tout seuls.
+- **Mini-widgets sur la barre** : musique, météo, système, minuteur, note, compte à rebours, horloges du monde, IA.
+- **Styles** : 5 styles tout prêts (Nacre, Windows, Minimal, Gamer, Productif), tes propres styles, et partage en fichier
+  `.nacre-style` (sans rien de personnel dedans).
+- **Police de l'interface, animations** (normales, réduites ou aucune) **et force de l'ombre** dans **Paramètres > Apparence**.
 
 ## Nouveau dans la v1.2
 
