@@ -70,6 +70,13 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Length >= 1 && e.Args[0] == "--tests")
+        {
+            // Vérifie la logique pure sans ouvrir de fenêtre : Nacre.exe --tests rapport.txt
+            RunSelfTests(e.Args.Length >= 2 ? e.Args[1] : Path.Combine(Path.GetTempPath(), "nacre-tests.txt"));
+            return;
+        }
+
         _mutex = new Mutex(true, "Nacre.Instance", out bool first);
         // Relancé par Nacre lui-même (changement de langue) : on attend que l'ancien soit parti
         if (!first && e.Args.Contains("--relance"))

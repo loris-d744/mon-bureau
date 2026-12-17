@@ -212,3 +212,26 @@ public partial class App
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
 }
+
+public partial class App
+{
+    /// <summary>Mode <c>--tests fichier</c> : écrit PASS / FAIL par test puis TOTAL x/y, sans fenêtre ni réglages touchés.</summary>
+    private void RunSelfTests(string reportPath)
+    {
+        var lines = new List<string>();
+        int ok = 0, n = 0;
+        try
+        {
+            foreach (var (name, pass, detail) in Services.SelfTests.Run())
+            {
+                n++;
+                if (pass) ok++;
+                lines.Add(pass ? "PASS " + name : $"FAIL {name} : {detail}");
+            }
+        }
+        catch (Exception ex) { lines.Add("FAIL (exécution) : " + ex.Message); }
+        lines.Add($"TOTAL {ok}/{n}");
+        File.WriteAllLines(reportPath, lines);
+        Shutdown(ok == n ? 0 : 1);
+    }
+}

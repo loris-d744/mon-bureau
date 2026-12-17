@@ -1,0 +1,118 @@
+namespace Nacre.Services;
+
+/// <summary>Petites vérifications de la logique pure, lancées par <c>Nacre.exe --tests fichier</c>.</summary>
+public static class SelfTests
+{
+    private static BarItem It(string id, string type, string anchor, int gap = 0, int span = 2) =>
+        new() { Id = id, Type = type, Anchor = anchor, Gap = gap, Span = span };
+
+    /// <summary>pinned = 6 cases ; running = 2 cases par fenêtre (<paramref name="windows"/> fenêtres) ; sinon Span.</summary>
+    private static Func<BarItem, int> Spans(int windows = 4) => i => i.Type switch
+    {
+        BarTypes.Pinned => 6,
+        BarTypes.Running => 2 * windows,
+        BarTypes.Flex => 0,
+        _ => i.Span,
+    };
+
+    private static BarPlace P(BarArrangement a, string id) => a.Places.First(p => p.Id == id);
+
+    private static bool Overlap(IEnumerable<BarPlace> places, out string detail)
+    {
+        var l = places.Where(p => p.Span > 0).OrderBy(p => p.Start).ToList();
+        for (int i = 1; i < l.Count; i++)
+            if (l[i].Start < l[i - 1].Start + l[i - 1].Span) { detail = $"{l[i - 1]} chevauche {l[i]}"; return true; }
+        detail = "";
+        return false;
+    }
+
+    private static (string, bool, string) Check(string name, Func<string?> body)
+    {
+        try { var err = body(); return (name, err == null, err ?? ""); }
+        catch (Exception ex) { return (name, false, ex.GetType().Name + " : " + ex.Message); }
+    }
+
+    private static string? Eq<T>(T actual, T expected, string what) =>
+        EqualityComparer<T>.Default.Equals(actual, expected) ? null : $"{what} : {actual} au lieu de {expected}";
+
+    public static IEnumerable<(string name, bool ok, string detail)> Run()
+    {
+        yield return Check("Arrange_LeftCenterRight", () =>
+        {
+            var a = BarGrid.Arrange(new[] { It("A", "x", "left"), It("B", "x", "center", 0, 4), It("C", "x", "right", 1) }, Spans(), 40);
+            return Eq(P(a, "A").Start, 0, "A") ?? Eq(P(a, "B").Start, 18, "B") ?? Eq(P(a, "C").Start, 38, "C");
+        });
+        yield return Check("Arrange_Gaps", () =>
+        {
+            var a = BarGrid.Arrange(new[] { It("A", "x", "left"), It("B", "x", "left", 3) }, Spans(), 40);
+            return Eq(P(a, "B").Start, 5, "B");
+        });
+        yield return Check("Arrange_CenterAvoidsLeft", () =>
+        {
+            var items = new[] { It("L", "x", "left", 0, 20), It("C", "x", "center", 0, 10) };
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            if (P(a, "C").Start < 20) return $"centre à {P(a, "C").Start}";
+            return Overlap(a.Places, out var d) ? d : null;
+        });
+        yield return Check("Arrange_Flex_PushesToCenter", () =>
+        {
+            var items = new[] { It("A", "x", "left"), It("F", BarTypes.Flex, "left", 0, 0), It("B", "x", "left"), It("C", "x", "center", 0, 4) };
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            return Eq(P(a, "C").Start, 18, "C") ?? Eq(P(a, "B").Start, 15, "B");
+        });
+        yield return Check("Arrange_Overflow_GroupsRunning", () =>
+        {
+            var items = new[] { It("A", "x", "left", 0, 6), It("R", BarTypes.Running, "center", 0, 0), It("C", "x", "right", 0, 6) };
+            var a = BarGrid.Arrange(items, Spans(20), 40);
+            if (a.RunningShown >= 20) return "RunningShown = " + a.RunningShown;
+            if (a.Scale != 1) return "Scale = " + a.Scale;
+            if (a.Places.Any(p => p.Start + p.Span > 40)) return "une place dépasse 40";
+            return Overlap(a.Places, out var d) ? d : null;
+        });
+        yield return Check("Arrange_Overflow_Scale", () =>
+        {
+            var items = new[] { It("A", "x", "left", 0, 20), It("B", "x", "center", 0, 20), It("C", "x", "right", 0, 20) };
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            if (Math.Abs(a.Scale - 40.0 / 60) > 0.001) return "Scale = " + a.Scale;
+            if (a.Places.Max(p => p.Start + p.Span) != 60) return "places non calculées sur 60 cases";
+            return Overlap(a.Places, out var d) ? d : null;
+        });
+        yield return Check("Arrange_SmallScreen_NoOverlap", () =>
+        {
+            var a = BarGrid.Arrange(BarLayout.Default(), Spans(), 26);
+            if (Overlap(a.Places, out var d)) return d;
+            double max = 26 / a.Scale + 0.0001;
+            return a.Places.Any(p => p.Start < 0 || p.Start + p.Span > max) ? "une place sort de [0, " + max + "]" : null;
+        });
+        yield return Check("DropAt_SnapsAndKeepsNeighbour", () =>
+        {
+            var items = new[] { It("A", "x", "left"), It("B", "x", "left", 4), It("C", "x", "left") };
+            var r = BarGrid.DropAt(items, "C", 3, Spans(), 40);
+            return Eq(r.anchor, "left", "ancre") ?? Eq(r.index, 1, "rang") ?? Eq(r.gap, 1, "écart") ?? Eq(r.nextGapDelta, -3, "delta");
+        });
+        yield return Check("DropAt_RightThird", () =>
+        {
+            var items = new[] { It("A", "x", "left"), It("C", "x", "left") };
+            return Eq(BarGrid.DropAt(items, "C", 38, Spans(), 40).anchor, "right", "ancre");
+        });
+        yield return Check("Sanitize_Null", () =>
+            Eq(string.Join(",", BarLayout.Sanitize(null).Select(i => i.Type)), string.Join(",", BarLayout.Default().Select(i => i.Type)), "types"));
+        yield return Check("Sanitize_Bad", () =>
+        {
+            var w = It("w", BarTypes.Widget, "left", 0, 40);
+            w.Data["kind"] = "weather";
+            var l = BarLayout.Sanitize(new List<BarItem>
+            {
+                It("a", BarTypes.Apps, "center"), It("z", "inconnu", "left"), It("m", BarTypes.Search, "milieu"),
+                It("g", BarTypes.Bell, "right", -2), w, It("c1", BarTypes.Clock, "right", 0, 4), It("c2", BarTypes.Clock, "right", 0, 4),
+            });
+            return Eq(l.Any(i => i.Type == "inconnu"), false, "type inconnu retiré")
+                ?? Eq(l.First(i => i.Id == "m").Anchor, "center", "ancre")
+                ?? Eq(l.First(i => i.Id == "g").Gap, 0, "écart")
+                ?? Eq(l.First(i => i.Id == "w").Span, 8, "largeur du widget")
+                ?? Eq(l.Count(i => i.Type == BarTypes.Clock), 1, "horloges");
+        });
+        yield return Check("Sanitize_Empty", () =>
+            BarLayout.Sanitize(new()).Any(i => i.Type == BarTypes.Apps) ? null : "pas d'accès aux applis");
+    }
+}

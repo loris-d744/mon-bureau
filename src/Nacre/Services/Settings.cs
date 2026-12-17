@@ -86,6 +86,8 @@ public sealed class Settings
 
     /// <summary>Applis du dock (identifiants), dans l'ordre. null = pas encore choisies.</summary>
     public List<string>? DockApps { get; set; }
+    /// <summary>Disposition de la barre (mode Barre). null = disposition par défaut.</summary>
+    public List<BarItem>? BarItems { get; set; }
     /// <summary>Le dock a été modifié par l'utilisateur (sinon il suit la liste par défaut).</summary>
     public bool DockEdited { get; set; }
     /// <summary>Les widgets de départ (son, réseau, icônes cachées) ont déjà été posés une fois.</summary>
