@@ -177,7 +177,7 @@ internal sealed class BarElements : IDisposable
         var b = new Button
         {
             Style = (Style)_owner.FindResource("Flat"), Content = hover, Tag = null, VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = tip, Focusable = false,
+            ToolTip = L.T(tip), Focusable = false,
         };
         ToolTipService.SetPlacement(b, BarWindow.TipPlacement);
         ToolTipService.SetInitialShowDelay(b, 250);

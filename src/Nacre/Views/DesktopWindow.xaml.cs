@@ -93,8 +93,10 @@ public partial class DesktopWindow : Window
         // 1 pixel de moins que l'écran : sinon Wallpaper Engine nous prend pour un jeu en plein écran et met son fond en pause.
         Height = SystemParameters.PrimaryScreenHeight - 1;
         double under = Math.Max(0, SystemParameters.PrimaryScreenHeight - wa.Bottom);
-        Body.Margin = new Thickness(SafeArea.Side(40), 34, SafeArea.Side(40), 18 + under);
-        WidgetLayer.Margin = ZoneLayer.Margin = new Thickness(24, 24, 24, 24 + under);
+        // Barre en haut de l'écran : les boutons du haut, l'heure et les widgets passent dessous
+        double over = Math.Max(0, wa.Top);
+        Body.Margin = new Thickness(SafeArea.Side(40), 34 + over, SafeArea.Side(40), 18 + under);
+        WidgetLayer.Margin = ZoneLayer.Margin = new Thickness(24, 24 + over, 24, 24 + under);
         if (IsLoaded) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RecheckWidgets);
     }
 

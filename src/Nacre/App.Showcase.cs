@@ -116,6 +116,35 @@ public partial class App
             sw.Close();
             await Task.Delay(500);
 
+            // Le style « Barre » façon Windows : disposition par défaut (météo à gauche) et un 2e mini-widget (système),
+            // en aperçu seulement (rien n'est enregistré), puis le mode d'origine revient
+            var themeBefore = Services.Theme.Current.Copy();
+            try
+            {
+                var t = themeBefore.Copy();
+                t.BarMode = "bar";
+                var items = Services.BarLayout.Default();
+                var weather = items.FirstOrDefault(i => i.Type == Services.BarTypes.Widget);
+                if (weather != null) weather.Data["city"] = "Paris";
+                var system = new Services.BarItem { Type = Services.BarTypes.Widget, Anchor = "left", Gap = 1, Span = 5 };
+                system.Data["kind"] = "system";
+                items.Insert(weather != null ? items.IndexOf(weather) + 1 : 0, system);
+                _bar.PreviewItems = items;
+                Services.Theme.Apply(t);
+                _bar.RebuildBar();
+                _bar.Reveal(instant: true);
+                await Task.Delay(6000);
+                Grab(dir, "14-barre");
+            }
+            finally
+            {
+                _bar.PreviewItems = null;
+                Services.Theme.Apply(themeBefore);
+                if (BarWindow.IsBarMode) _bar.RebuildBar();
+                _bar.Reveal(instant: true);
+                await Task.Delay(1500);
+            }
+
             OpenGameMenu();
             await Task.Delay(3500);
             Grab(dir, "9-menu-jeux");

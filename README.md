@@ -118,6 +118,26 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 - **Petit dock de droite** : icônes cachées, langue du clavier, réseau et son.
 - Vrai **verre liquide** : on voit ce qu'il y a derrière, flouté par Windows. Ou, au choix, un fond uni ou légèrement ombré.
 
+### Personnalisation : un dock ou une barre
+
+![La barre façon Windows (début, centre et fin) : mini-widgets météo et système à gauche, applis au centre, heure et réglages à droite](docs/captures/barre.jpg)
+
+- **Dock ou Barre** : **Paramètres > Dock > Style du bureau**. Le dock façon Mac, ou une barre façon Windows,
+  en bas ou en haut de l'écran, collée au bord ou flottante, sur toute la largeur ou ajustée à son contenu.
+  Le dock et la barre gardent chacun leurs réglages : on passe de l'un à l'autre sans rien perdre.
+- **Tout se place sur une grille invisible** : clic droit sur le bouton des applis > **Modifier la barre**
+  (ou **Paramètres > Barre > Modifier la disposition…**). On fait glisser les éléments (applis, recherche,
+  heure, réseau, son, séparateur, espace flexible…) : ils se calent tout seuls, sans jamais se chevaucher.
+  Échap ou **Annuler** remet la barre comme avant.
+- **Mini-widgets dans la barre** : musique, météo, système, minuteur, note, compte à rebours, horloges du monde,
+  consommation IA, sur une ligne. On règle leur largeur avec la poignée de droite.
+- **Apparence de la barre** : hauteur, transparence, couleur, liseré, taille des icônes, noms des applis,
+  fenêtres regroupées ou non. Et pour tout Nacre : la police de l'interface, les animations (normales, réduites
+  ou aucune) et l'intensité de l'ombre.
+- **Styles** (**Paramètres > Styles**) : des styles tout prêts (Nacre, Windows, Minimal, Gamer, Productif) à essayer d'un clic,
+  tes propres styles, et le partage en fichier `.nacre-style`. Un style ne garde que l'apparence et la disposition :
+  jamais la clé Steam, les notes, la ville de la météo ni rien de personnel.
+
 ### Le son et les réglages rapides, à portée de clic
 
 | Son : sortie, micro et mélangeur | Réseau et réglages rapides | Icônes cachées |
@@ -243,6 +263,7 @@ C# / WPF, .NET 8. Il faut le [SDK .NET 8](https://dotnet.microsoft.com/download)
 | `Nacre.exe --diagnostic rapport.txt` | lister les applis et jeux détectés, sans toucher au bureau |
 | `Nacre.exe --capture dossier` | test : photographie chaque fenêtre puis quitte |
 | `Nacre.exe --vitrine dossier` | captures de l'écran pour cette page |
+| `Nacre.exe --tests rapport.txt` | tests de la logique (grille de la barre, styles) : PASS ou FAIL par test |
 
 ```
 src/Nacre/

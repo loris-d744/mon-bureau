@@ -22,7 +22,12 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 ## Structure
 
 - `src/Nacre` : appli WPF .NET 8 (`net8.0-windows10.0.19041.0`), dépend de ManagedShell.
-  - `Views/BarWindow*` : le dock et les petits docks (masquage auto, coins, réduction sur écran étroit).
+  - `Views/BarWindow*` : le dock et les petits docks (masquage auto, coins, réduction sur écran étroit). `BarWindow.Bar.cs` : le style « Barre » façon Windows (même fenêtre, AppBar en haut ou en bas, collée ou flottante).
+  - `Views/BarElements.cs` : les boutons partagés par les petits docks et la barre (corbeille, alimentation, icônes cachées, langue, réseau, son, cloche, applis, recherche, heure…).
+  - `Views/BarEditor.cs` : le mode disposition de la barre (palette, glisser-déposer calé sur la grille, poignée de largeur, Échap = Annuler).
+  - `Services/BarLayout.cs` : la disposition de la barre (`BarItem` : ancre gauche/centre/droite, écart et largeur en cases) et la grille invisible `BarGrid` (calcul pur, sans chevauchement).
+  - `Services/Styles.cs` : styles tout prêts, styles perso, fichiers `.nacre-style` (jamais de donnée perso : pour un mini-widget, seul `kind` est exporté).
+  - `Services/SelfTests.cs` : `Nacre.exe --tests <fichier>` écrit PASS / FAIL par test puis `TOTAL x/y` (logique de la grille et des styles, sans fenêtre).
   - `Views/DesktopWindow*` : le bureau (heure, widgets, panneau applis et jeux).
   - `Views/GameMenuWindow*` : le menu de jeux plein écran (manette et clavier).
   - `Views/SettingsWindow.cs` : les paramètres. `Views/Dialogs.cs` : `DarkWindow`, base des fenêtres.
@@ -49,8 +54,8 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
   la copie installée à la fin.
 - Modes utiles :
   - `--diagnostic <fichier>` : liste les jeux, les applis, le dock et les fenêtres ouvertes.
-  - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 13 captures de l'écran
-    (bureau, widgets en disposition, île, notifications, dock, son, réglages rapides, icônes cachées, applis, jeux, apparence, réglages de l'île, menu de jeux) avec musique et notifications de démo, puis quitte.
+  - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 14 captures de l'écran
+    (bureau, widgets en disposition, île, notifications, dock, son, réglages rapides, icônes cachées, applis, jeux, apparence, réglages de l'île, barre en aperçu, menu de jeux) avec musique et notifications de démo, puis quitte.
 - Avant un test qui change les réglages, sauvegarder `settings.json` et le remettre après.
 - Pour tester d'autres résolutions : changer la résolution juste le temps du test (ChangeDisplaySettings,
   sans l'enregistrer), et toujours la remettre ensuite dans un `finally`.
@@ -76,7 +81,9 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 - Dernière version publiée : **v1.2** (renommage en Nacre). Son zip a été remplacé plusieurs fois à la demande
   de l'utilisateur pour des corrections (menu des icônes cachées, « Terminer la tâche » dans le dock,
   menu Xbox, éclairage nocturne, lancement au démarrage). Dernier commit concerné : voir `git log`.
-- Rien en cours : le lancement au démarrage est corrigé et vérifié après un redémarrage.
+- En cours : la **barre personnalisable** (style « Barre » façon Windows, éditeur sur grille, mini-widgets, styles,
+  police / animations / ombre) est finie sur `v1-bureau` mais pas encore publiée : l'utilisateur la teste, puis v1.3.
+  `Nacre.exe --tests` doit donner `TOTAL 24/24`.
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).
 - Signature (SignPath) : la demande et la création du compte sont à faire par l'utilisateur lui-même.
@@ -118,6 +125,16 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
   (`schtasks /create /xml`, sans droits admin, priorité 4). Pas créée si l'utilisateur a désactivé Nacre
   dans le Gestionnaire des tâches. Le désinstalleur la supprime.
 
+### Barre (`Views/BarWindow.Bar.cs`, `Views/BarEditor.cs`)
+- La palette de l'éditeur est un `Popup` qui appartient à la fenêtre de la barre : **ne jamais la passer « non topmost »**
+  ni `HWND_BOTTOM` (Windows entraîne alors la barre elle-même derrière le bureau, vu à l'écran). Quand une autre appli
+  passe devant (`SetWinEventHook` EVENT_SYSTEM_FOREGROUND), la palette se cache (`IsOpen = false`) ; un clic sur la barre
+  la ramène. Échap passe par un crochet clavier bas niveau, seulement quand Nacre est devant.
+- Barre en haut : la zone de travail commence sous la barre ; le bureau (`DesktopWindow.FitToWorkArea`) décale ses
+  boutons du haut, l'heure et les widgets de `WorkArea.Top`.
+- Mode Dock et mode Barre partagent `BarWindow` : `IsBarMode` lit `Theme.Current.BarMode`. Un aperçu sans enregistrer
+  passe par `PreviewItems` (styles essayés, `--vitrine`) ou `EditingItems` (éditeur).
+
 ### Tests à l'écran
 - Les captures de l'outil de contrôle de l'ordinateur masquent par un rectangle gris les fenêtres non
   autorisées, même transparentes : pour vérifier qu'une fenêtre est invisible, utiliser plutôt une petite
@@ -127,6 +144,16 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 - Si un clic échoue avec « le pointeur n'est pas où Claude l'a mis », l'utilisateur bouge sans doute la
   souris : arrêter les clics et tester autrement (par exemple appeler le code de Nacre.dll par réflexion).
 - Le build échoue si la copie de debug tourne encore : la fermer avec `--quitter` d'abord.
+- Une seule instance : si une copie de debug tourne encore, la nouvelle se ferme sans rien dire et le test regarde
+  l'ancienne. Vérifier qu'aucun Nacre ne tourne avant chaque lancement.
+- Écrire un `settings.json` de test avec PowerShell : les booléens doivent être de vrais booléens (une chaîne « false »
+  empêche la lecture des réglages). `--vitrine` réenregistre `settings.json` : le remettre après.
+- Animation : une rafale de captures d'une petite zone (une image toutes les ~6 ms) et le nombre d'images qui changent
+  suffisent à voir un rebond (« Aucune » : quelques changements nets ; « Normales » : des dizaines).
+- Musique de test sans ouvrir d'appli : `Windows.Media.Playback.MediaPlayer` (WinRT) dans un PowerShell caché, sur un
+  WAV silencieux. Ouvrir un `.wav` avec `Start-Process` peut afficher « Ouvrir avec » : ne rien y choisir.
+- Les applis ouvertes de l'utilisateur apparaissent dans les captures (titres, conversations) : ne garder dans le dépôt
+  que des recadrages vérifiés.
 
 ### Outils
 - Perl sur des fichiers en CRLF : utiliser `\r?\n` ; choisir un délimiteur comme `q|…|` quand le code

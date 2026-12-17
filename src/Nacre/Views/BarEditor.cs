@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -174,6 +176,7 @@ internal sealed class BarEditor
         _closed = true;
         _current = null;
         Theme.Changed -= OnTheme;
+        StopFrontWatch();
         EndDrag();
         if (_palette != null) _palette.IsOpen = false;
         if (_ghost != null) _ghost.IsOpen = false;
@@ -198,6 +201,86 @@ internal sealed class BarEditor
         _marksKey = "";
         _bar.RebuildBar();
         RefreshTiles();
+    }
+
+    // ------------------------------------------------------------ premier plan et touche Échap
+
+    // La palette est un Popup : Windows la met au-dessus de toutes les fenêtres. Elle ne se montre que tant que Nacre est
+    // devant : quand une autre appli passe au premier plan (Alt-Tab, clic dans une fenêtre), la palette se cache ;
+    // un clic sur la barre la fait revenir. Tant que Nacre est devant, Échap annule comme « Annuler ».
+    // (Pas de jeu sur l'ordre des fenêtres : la palette appartient à la fenêtre de la barre, et la passer « non topmost »
+    // ferait passer la barre elle-même derrière le bureau — vu à l'écran.)
+
+    private delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+    private delegate IntPtr KeyProc(int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int id, KeyProc proc, IntPtr mod, uint tid);
+    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);
+
+    private const uint EVENT_SYSTEM_FOREGROUND = 3;
+    private const int WH_KEYBOARD_LL = 13, VK_ESCAPE = 0x1B, WM_KEYDOWN = 0x0100;
+
+    // Gardés en vie : sinon le ramasse-miettes libère les rappels et Windows plante le crochet
+    private WinEventProc? _fgProc;
+    private KeyProc? _keyProc;
+    private IntPtr _fgHook, _keyHook;
+    /// <summary>Nacre est devant : la palette se montre et Échap annule.</summary>
+    private bool _front = true;
+
+    private IntPtr PaletteHwnd => _paletteFrame != null && PresentationSource.FromVisual(_paletteFrame) is HwndSource src ? src.Handle : IntPtr.Zero;
+
+    private void StartFrontWatch()
+    {
+        try
+        {
+            _fgProc = OnForeground;
+            _fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _fgProc, 0, 0, 0);
+            _keyProc = OnKey;
+            _keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, _keyProc, GetModuleHandle(null), 0);
+            // Nacre passe devant : un clic dans une autre fenêtre la fera ensuite passer au premier plan (et cachera la palette)
+            var h = PaletteHwnd;
+            if (h != IntPtr.Zero) SetForegroundWindow(h);
+        }
+        catch (Exception ex) { App.Log(ex); }
+    }
+
+    private void StopFrontWatch()
+    {
+        if (_fgHook != IntPtr.Zero) { UnhookWinEvent(_fgHook); _fgHook = IntPtr.Zero; }
+        if (_keyHook != IntPtr.Zero) { UnhookWindowsHookEx(_keyHook); _keyHook = IntPtr.Zero; }
+    }
+
+    private void OnForeground(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (_closed || hwnd == IntPtr.Zero) return;
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        SetFront(pid == (uint)Environment.ProcessId);
+    }
+
+    private void SetFront(bool front)
+    {
+        if (_closed) return;
+        _front = front;
+        if (_palette == null || _palette.IsOpen == front) return;
+        if (front) PlacePalette();
+        _palette.IsOpen = front;
+    }
+
+    private IntPtr OnKey(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0 && !_closed && _front && wParam.ToInt32() == WM_KEYDOWN)
+        {
+            int vk = Marshal.ReadInt32(lParam);
+            if (vk == VK_ESCAPE)
+            {
+                _bar.Dispatcher.BeginInvoke(Cancel);
+                return (IntPtr)1; // Échap est pour Nacre : l'appli de derrière ne la reçoit pas
+            }
+        }
+        return CallNextHookEx(_keyHook, code, wParam, lParam);
     }
 
     // ------------------------------------------------------------ palette
@@ -225,8 +308,8 @@ internal sealed class BarEditor
     private static string NameOf(BarItem i)
     {
         if (i.Type == BarTypes.Widget)
-            return Widget.KindOf(i.Data.GetValueOrDefault("kind") ?? "")?.Title ?? "Mini-widget";
-        return Types.FirstOrDefault(t => t.type == i.Type).name ?? i.Type;
+            return L.T(Widget.KindOf(i.Data.GetValueOrDefault("kind") ?? "")?.Title ?? "Mini-widget");
+        return L.T(Types.FirstOrDefault(t => t.type == i.Type).name ?? i.Type);
     }
 
     private static string GlyphOf(BarItem i)
@@ -241,10 +324,10 @@ internal sealed class BarEditor
     private void OpenPalette()
     {
         var panel = new StackPanel { Width = 640, Margin = new Thickness(18, 16, 18, 16) };
-        panel.Children.Add(new TextBlock { Text = "Modifier la barre", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
+        panel.Children.Add(new TextBlock { Text = L.T("Modifier la barre"), FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
         panel.Children.Add(new TextBlock
         {
-            Text = "Fais glisser un élément sur la barre : il se cale sur la grille. Pour le retirer, fais-le glisser hors de la barre.",
+            Text = L.T("Fais glisser un élément sur la barre : il se cale sur la grille. Pour le retirer, fais-le glisser hors de la barre."),
             FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 12),
         });
 
@@ -257,7 +340,7 @@ internal sealed class BarEditor
         var kinds = Widget.Kinds.Where(k => BarWidgetAvailable(k)).ToList();
         if (kinds.Count > 0)
         {
-            panel.Children.Add(new TextBlock { Text = "Mini-widgets", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 12, 0, 8) });
+            panel.Children.Add(new TextBlock { Text = L.T("Mini-widgets"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(0, 12, 0, 8) });
             var widgets = new WrapPanel();
             foreach (var k in kinds) widgets.Children.Add(MakeTile(BarTypes.Widget, k.Title, k.Glyph, k.Type));
             panel.Children.Add(widgets);
@@ -289,6 +372,7 @@ internal sealed class BarEditor
         RefreshTiles();
         PlacePalette();
         _palette.IsOpen = true;
+        StartFrontWatch();
     }
 
     /// <summary>Place gardée autour du verre de la palette pour son ombre.</summary>
@@ -315,7 +399,7 @@ internal sealed class BarEditor
     {
         var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         content.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 18, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center });
-        content.Children.Add(new TextBlock { Text = name, FontSize = 11, Foreground = Dim, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 5, 4, 0), HorizontalAlignment = HorizontalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = L.T(name), FontSize = 11, Foreground = Dim, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 5, 4, 0), HorizontalAlignment = HorizontalAlignment.Center });
         var tile = new Border
         {
             Width = 76, Height = 68, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(12 * Glass.Roundness),
@@ -500,6 +584,7 @@ internal sealed class BarEditor
     private void Surface_Down(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true; // les boutons de la barre ne réagissent pas pendant l'édition
+        SetFront(true); // un clic sur la barre ramène la palette (cachée quand une autre appli était devant)
         if (_drag != null) return;
         var p = e.GetPosition(Surface);
         var (item, grip) = HitTest(p);
@@ -590,7 +675,7 @@ internal sealed class BarEditor
         {
             d.Cell = null;
             _shadow.Visibility = Visibility.Collapsed;
-            ShowGhost(d, d.IsNew ? null : d.Item.Type == BarTypes.Apps ? "Le bouton des applis reste sur la barre" : "Lâcher pour retirer");
+            ShowGhost(d, d.IsNew ? null : d.Item.Type == BarTypes.Apps ? L.T("Le bouton des applis reste sur la barre") : L.T("Lâcher pour retirer"));
         }
     }
 
@@ -695,7 +780,10 @@ internal sealed class BarEditor
         _ghostText!.Text = hint ?? NameOf(d.Item);
         var dpi = VisualTreeHelper.GetDpi(_bar);
         var c = CursorNow();
-        bool top = (_bar.BarScreenRect().Top + _bar.BarScreenRect().Bottom) / 2 < SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY / 2;
+        Rect bar;
+        try { bar = _bar.BarScreenRect(); }
+        catch (Exception ex) { App.Log(ex); return; }
+        bool top = (bar.Top + bar.Bottom) / 2 < SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY / 2;
         _ghost.HorizontalOffset = c.X / dpi.DpiScaleX + 14;
         _ghost.VerticalOffset = c.Y / dpi.DpiScaleY + (top ? 18 : -36);
         _ghost.IsOpen = true;

@@ -517,7 +517,7 @@ public partial class BarWindow : Window
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
         MenuItem Entry(string header, Action action)
         {
-            var item = new MenuItem { Header = header };
+            var item = new MenuItem { Header = T(header) };
             item.Click += (_, _) => { try { action(); } catch (Exception ex) { App.Log(ex); } };
             menu.Items.Add(item);
             return item;
