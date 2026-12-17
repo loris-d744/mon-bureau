@@ -664,6 +664,33 @@ public static class SettingsWindow
         panel.Children.Add(SliderRow("Reflets et liseré", 0, 1, t.Rim, Pct, v => { t.Rim = v; Preview(); }));
         panel.Children.Add(SliderRow("Arrondi des coins", 0.4, 1.4, t.Roundness, Pct, v => { t.Roundness = v; Preview(); }));
 
+        // --- Police, animations et ombre ---
+        panel.Children.Add(Section("Police, animations et ombre"));
+        panel.Children.Add(Ui.Label("Police de l'interface"));
+        var uiInstalled = new HashSet<string>(Fonts.SystemFontFamilies.Select(f => f.Source), StringComparer.OrdinalIgnoreCase);
+        var uiFonts = new List<(string label, string value)>();
+        foreach (var (label, family) in new[] { ("Segoe UI", "Segoe UI"), ("Bahnschrift", "Bahnschrift"), ("Georgia", "Georgia"), ("Consolas", "Consolas"), ("Cascadia", "Cascadia Code"), ("Arial", "Arial"), ("Verdana", "Verdana") })
+            if (uiInstalled.Contains(family)) uiFonts.Add((label, family));
+        if (!uiFonts.Any(f => f.value.Equals(t.UiFont, StringComparison.OrdinalIgnoreCase))) uiFonts.Add((t.UiFont, t.UiFont));
+        var uiFontRow = TextChips("uifont", uiFonts.ToArray(), t.UiFont, v => { t.UiFont = v; Preview(); }, showFont: true);
+        var otherUiFont = new Button { Style = (Style)Application.Current.Resources["Flat"], Content = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(14, 6, 14, 6), Background = Ui.B("#26FFFFFF"), Child = new TextBlock { Text = T("Autre police…"), FontSize = 13 } }, Margin = new Thickness(0, 0, 6, 6) };
+        otherUiFont.Click += (_, _) =>
+        {
+            var answer = InputWindow.Ask(w, "Police de l'interface", "Nom d'une police installée (par ex. Arial Black) :", t.UiFont);
+            if (answer == null) return;
+            var name = uiInstalled.FirstOrDefault(f => f.Equals(answer.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name == null) { MessageBox.Show(w, T("Cette police n'est pas installée sur ce PC."), "Nacre"); return; }
+            t.UiFont = name;
+            Preview();
+            rebuild(); // la nouvelle police apparaît dans la liste
+        };
+        uiFontRow.Children.Add(otherUiFont);
+        panel.Children.Add(uiFontRow);
+        panel.Children.Add(Ui.Label("Animations"));
+        panel.Children.Add(TextChips("animations", new[] { ("Normales", "normal"), ("Réduites", "reduced"), ("Aucune", "none") }, t.Animations, v => { t.Animations = v; Preview(); }));
+        panel.Children.Add(new TextBlock { Text = T("Réduites : pas de rebond ni de ressort. Aucune : tout change d'un coup."), Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        panel.Children.Add(SliderRow("Ombre", 0, 1, t.Shadow, Pct, v => { t.Shadow = v; Preview(); }));
+
         // --- Dock ---
         Page("Dock", "\uE8A9");
         panel.Children.Add(Section("Style du bureau"));

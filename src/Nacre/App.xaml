@@ -18,13 +18,13 @@
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <Style TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         </Style>
 
         <!-- ===== Pastille de tri / filtre ===== -->
         <Style x:Key="Chip" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -52,7 +52,7 @@
         <!-- ===== Onglets de la fenêtre Paramètres (liste à gauche) ===== -->
         <Style x:Key="NavItem" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Margin" Value="0,0,0,3"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -104,7 +104,7 @@
         <!-- ===== Bouton transparent (tuiles, barre) ===== -->
         <Style x:Key="Flat" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
@@ -183,7 +183,7 @@
         <Style x:Key="SearchBox" TargetType="TextBox">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
             <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -223,7 +223,7 @@
         <!-- ===== Menus contextuels sombres ===== -->
         <Style TargetType="ContextMenu">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="HasDropShadow" Value="True"/>
             <Setter Property="Template">
@@ -269,7 +269,7 @@
         <!-- ===== Tooltips ===== -->
         <Style TargetType="ToolTip">
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">

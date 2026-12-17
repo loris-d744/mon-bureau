@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Nacre.Views"
         Title="Nacre" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
-        Background="Transparent" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextMain}"
+        Background="Transparent" FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource TextMain}"
         UseLayoutRounding="True">
 
     <Window.Resources>

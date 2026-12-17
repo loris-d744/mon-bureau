@@ -328,8 +328,8 @@ public partial class GameMenuWindow : Window
             fg.Width = w;
             fg.Height = Math.Min(h, Math.Max(w / aspect, h * 0.8));
         }
-        back.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)));
-        _front.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(380)));
+        back.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(380)));
+        _front.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Theme.Ms(380)));
         _front = back;
     }
 

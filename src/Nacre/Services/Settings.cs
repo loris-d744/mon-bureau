@@ -309,5 +309,21 @@ public sealed class ThemeSettings
     /// <summary>Taille des icônes dans la barre, en pixels (20 à 40). Ne change pas le dock.</summary>
     public double BarIcon { get => double.IsNaN(_barIcon) ? 28 : Math.Clamp(_barIcon, 20, 40); set => _barIcon = value; }
 
+    // --- Personnalisation en plus : police de l'interface, animations, ombres ---
+    private string _uiFont = "Segoe UI", _animations = "normal";
+    private double _shadow = DefaultShadow;
+    /// <summary>Force des ombres par défaut (celle qu'avaient les docks avant ce réglage).</summary>
+    public const double DefaultShadow = 0.42;
+    /// <summary>Police de tout Nacre (docks, barre, volets, paramètres). « Segoe UI » = la police habituelle de Windows 11.</summary>
+    public string UiFont
+    {
+        get => !string.IsNullOrWhiteSpace(_uiFont) && _uiFont.Length <= 64 && !_uiFont.Any(char.IsControl) ? _uiFont.Trim() : "Segoe UI";
+        set => _uiFont = value;
+    }
+    /// <summary>« normal » (ressorts et rebonds), « reduced » (pas de rebond, fondus courts) ou « none » (changements instantanés).</summary>
+    public string Animations { get => _animations is "reduced" or "none" ? _animations : "normal"; set => _animations = value; }
+    /// <summary>Force des ombres portées (0 = aucune, 1 = très marquées ; 0,42 = comme avant).</summary>
+    public double Shadow { get => double.IsNaN(_shadow) ? DefaultShadow : Math.Clamp(_shadow, 0, 1); set => _shadow = value; }
+
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

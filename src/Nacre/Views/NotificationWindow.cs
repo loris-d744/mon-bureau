@@ -38,7 +38,7 @@ public sealed class NotificationWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         ShowActivated = true;
-        FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
+        SetResourceReference(FontFamilyProperty, "UiFont");
         Foreground = Brushes.White;
         Title = T("Nacre — notifications");
 
@@ -124,12 +124,12 @@ public sealed class NotificationWindow : Window
 
         // Glisse depuis le coin, avec un léger rebond
         var spring = new SpringEase { Damping = 9, Frequency = 12 };
-        var t = TimeSpan.FromMilliseconds(520);
+        var t = Services.Theme.Ms(520);
         _move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-40, 0, t) { EasingFunction = spring });
         _move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(30, 0, t) { EasingFunction = spring });
         _scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.9, 1, t) { EasingFunction = spring });
         _scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.9, 1, t) { EasingFunction = spring });
-        _frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        _frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(160)));
         Glass.Follow(560);
     }
 
@@ -138,7 +138,7 @@ public sealed class NotificationWindow : Window
         if (!_open) return;
         _open = false;
         _closedAt = DateTime.Now;
-        var t = TimeSpan.FromMilliseconds(200);
+        var t = Services.Theme.Ms(200);
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
         _move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-24, t) { EasingFunction = ease });
         _move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(16, t) { EasingFunction = ease });
@@ -227,8 +227,8 @@ public sealed class NotificationWindow : Window
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)), BorderThickness = new Thickness(1),
             Child = new Grid { Children = { row, close } },
         };
-        card.MouseEnter += (_, _) => { close.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); card.Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)); };
-        card.MouseLeave += (_, _) => { close.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(160))); card.Background = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255)); };
+        card.MouseEnter += (_, _) => { close.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(120))); card.Background = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255)); };
+        card.MouseLeave += (_, _) => { close.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Theme.Ms(160))); card.Background = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255)); };
         return card;
     }
 }

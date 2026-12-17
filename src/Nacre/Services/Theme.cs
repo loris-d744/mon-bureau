@@ -13,6 +13,15 @@ public static class Theme
 {
     public static readonly Color DefaultAccent = Color.FromRgb(0x5B, 0x7C, 0xFA);
 
+    /// <summary>« normal », « reduced » ou « none » : ressorts et rebonds, fondus courts seulement, ou rien.</summary>
+    public static string Animations => Current.Animations;
+    /// <summary>Une durée d'animation selon le réglage : telle quelle, raccourcie (fondus courts) ou quasi nulle (rien ne bouge).</summary>
+    public static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(Current.Animations switch { "none" => 1, "reduced" => Math.Min(ms, 160), _ => ms });
+    /// <summary>Plus aucun ressort ni rebond (réduit ou aucune animation).</summary>
+    public static bool NoSpring => Current.Animations != "normal";
+    /// <summary>Aucune animation : tout change d'un coup.</summary>
+    public static bool NoAnimation => Current.Animations == "none";
+
     /// <summary>Les réglages appliqués en ce moment (aperçu compris).</summary>
     public static ThemeSettings Current { get; private set; } = new();
 
@@ -38,6 +47,8 @@ public static class Theme
         SetBrush("AccentSoft", Color.FromArgb(0x40, c.R, c.G, c.B));
         SetBrush("AccentHover", Color.FromArgb(0x33, c.R, c.G, c.B));
 
+        SetFont(t.UiFont);
+        Glass.SetShadow(t.Shadow);
         Glass.Configure(
             blur: Math.Clamp(t.Blur, 0, 60),
             frost: (1 - Math.Clamp(t.Clarity, 0, 1)) * 3,
@@ -48,6 +59,17 @@ public static class Theme
             roundness: Math.Clamp(t.Roundness, 0.4, 1.4),
             surface: t.Surface);
         Changed?.Invoke();
+    }
+
+    private static string _font = "";
+
+    /// <summary>Change la police de toute l'interface. « Segoe UI » garde la police habituelle de Windows 11 (Segoe UI Variable).</summary>
+    private static void SetFont(string name)
+    {
+        if (name == _font) return;
+        _font = name;
+        var family = name.Equals("Segoe UI", StringComparison.OrdinalIgnoreCase) ? "Segoe UI Variable Display, Segoe UI" : name + ", Segoe UI";
+        Application.Current.Resources["UiFont"] = new FontFamily(family);
     }
 
     /// <summary>

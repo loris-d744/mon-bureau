@@ -90,7 +90,7 @@ public partial class BarWindow
         st.LeftAt = DateTime.MaxValue;
         if (dock == RightDock && _flyout != null) _flyout.IsOpen = false;
         Glass.Follow(340);
-        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(DockHeight * CornerScale + DockBottom + 30, TimeSpan.FromMilliseconds(300))
+        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(DockHeight * CornerScale + DockBottom + 30, Services.Theme.Ms(300))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
         });
@@ -101,7 +101,7 @@ public partial class BarWindow
         st.Away = false;
         st.LeftAt = DateTime.MaxValue;
         Glass.Follow(300);
-        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260))
+        st.Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Services.Theme.Ms(260))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         });

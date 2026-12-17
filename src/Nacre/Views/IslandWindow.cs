@@ -55,7 +55,7 @@ public sealed class IslandWindow : Window
         ShowActivated = false;
         AllowDrop = true;
         Title = T("Nacre — île");
-        FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
+        SetResourceReference(FontFamilyProperty, "UiFont");
         Foreground = Brushes.White;
         Width = 900;
         Height = 300;
@@ -123,20 +123,20 @@ public sealed class IslandWindow : Window
         _tick.Start();
 
         // La pilule tombe du haut de l'écran, puis s'étire en grand (ressort)
-        var drop = new DoubleAnimation(-60, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        var drop = new DoubleAnimation(-60, 0, Services.Theme.Ms(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         drop.Completed += (_, _) => { if (_open) Grow(); };
         _drop.BeginAnimation(TranslateTransform.YProperty, drop);
-        _shell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
+        _shell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(120)));
         Glass.Follow(900);
     }
 
     private void Grow()
     {
         var spring = new SpringEase { Damping = 8.5, Frequency = 11 };
-        var t = TimeSpan.FromMilliseconds(560);
+        var t = Services.Theme.Ms(560);
         _shell.BeginAnimation(WidthProperty, new DoubleAnimation(_target.Width, t) { EasingFunction = spring });
         _shell.BeginAnimation(HeightProperty, new DoubleAnimation(_target.Height, t) { EasingFunction = spring });
-        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)) { BeginTime = TimeSpan.FromMilliseconds(140) });
+        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(220)) { BeginTime = TimeSpan.FromMilliseconds(140) });
         Glass.Follow(620);
     }
 
@@ -147,17 +147,17 @@ public sealed class IslandWindow : Window
         _watch.Stop();
         _tick.Stop();
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(90)));
-        var t = TimeSpan.FromMilliseconds(240);
+        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Theme.Ms(90)));
+        var t = Services.Theme.Ms(240);
         _shell.BeginAnimation(WidthProperty, new DoubleAnimation(PillW, t) { EasingFunction = ease });
         var shrink = new DoubleAnimation(PillH, t) { EasingFunction = ease };
         shrink.Completed += (_, _) =>
         {
             if (_open) return;
-            var up = new DoubleAnimation(-60, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+            var up = new DoubleAnimation(-60, Services.Theme.Ms(180)) { EasingFunction = ease };
             up.Completed += (_, _) => { if (!_open) { Hide(); _content.Content = null; } };
             _drop.BeginAnimation(TranslateTransform.YProperty, up);
-            _shell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(180)));
+            _shell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Theme.Ms(180)));
         };
         _shell.BeginAnimation(HeightProperty, shrink);
         Glass.Follow(500);
@@ -214,8 +214,8 @@ public sealed class IslandWindow : Window
         if (animate && _open && _content.Opacity > 0.5)
         {
             var spring = new SpringEase { Damping = 9, Frequency = 12 };
-            _shell.BeginAnimation(WidthProperty, new DoubleAnimation(_target.Width, TimeSpan.FromMilliseconds(420)) { EasingFunction = spring });
-            _shell.BeginAnimation(HeightProperty, new DoubleAnimation(_target.Height, TimeSpan.FromMilliseconds(420)) { EasingFunction = spring });
+            _shell.BeginAnimation(WidthProperty, new DoubleAnimation(_target.Width, Services.Theme.Ms(420)) { EasingFunction = spring });
+            _shell.BeginAnimation(HeightProperty, new DoubleAnimation(_target.Height, Services.Theme.Ms(420)) { EasingFunction = spring });
             Glass.Follow(460);
         }
     }

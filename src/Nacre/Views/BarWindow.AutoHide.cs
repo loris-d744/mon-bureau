@@ -175,7 +175,7 @@ public partial class BarWindow
         _leftAt = DateTime.MaxValue;
         if (instant) { _slide.BeginAnimation(TranslateTransform.YProperty, null); _slide.Y = 0; Glass.SyncFloating(); return; }
         Glass.Follow(320);
-        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260))
+        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Services.Theme.Ms(260))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         });
@@ -188,7 +188,7 @@ public partial class BarWindow
         _leftAt = DateTime.MaxValue;
         if (_flyout != null) _flyout.IsOpen = false;
         Glass.Follow(360);
-        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(HiddenOffset, TimeSpan.FromMilliseconds(300))
+        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(HiddenOffset, Services.Theme.Ms(300))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
         });

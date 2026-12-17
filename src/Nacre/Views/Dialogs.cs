@@ -26,9 +26,9 @@ public static class Ui
             Owner = owner,
             ShowInTaskbar = false,
             Topmost = true,
-            FontFamily = (FontFamily)Application.Current.Resources["UiFont"],
             Foreground = Brushes.White,
         };
+        w.SetResourceReference(Control.FontFamilyProperty, "UiFont"); // suit le choix de police en direct
         bool dragged = false;
         w.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { dragged = true; w.DragMove(); } catch { } };
         // La fenêtre change de hauteur (onglet plus long, liste dépliée) : elle grandit des deux côtés

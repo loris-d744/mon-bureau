@@ -46,6 +46,7 @@ public sealed class WidgetHost : Grid
             CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)), IsHitTestVisible = false,
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Direction = 270, Opacity = 0.32 },
         };
+        Glass.Track(_shadow);
         Children.Add(_shadow);
         _content = new Border { Padding = new Thickness(Pad) };
         // Le contenu est mis en page à une taille de référence puis agrandi ou réduit d'un bloc (texte net à toute taille)
@@ -197,7 +198,7 @@ public sealed class WidgetHost : Grid
         catch (Exception ex) { App.Log(ex); child = new TextBlock { Text = T("Erreur du widget"), Foreground = Brushes.White }; }
         _content.Child = child;
         // Nouvelle mise en page : elle apparaît en fondu, sans à-coup
-        if (fade) child.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        if (fade) child.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     // ------------------------------------------------------------ changement de taille animé

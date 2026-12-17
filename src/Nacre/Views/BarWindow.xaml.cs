@@ -316,7 +316,7 @@ public partial class BarWindow : Window
         _targetWidth = w;
         if (!_ready) { Shell.Width = w; return; }
         // Comme sur macOS : le dock s'allonge ou se resserre avec un léger rebond
-        Shell.BeginAnimation(WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(620))
+        Shell.BeginAnimation(WidthProperty, new DoubleAnimation(w, Services.Theme.Ms(620))
         {
             EasingFunction = new SpringEase { Damping = 7, Frequency = 11 },
         });
@@ -327,10 +327,10 @@ public partial class BarWindow : Window
         if (!_removing.Add(e)) return;
         if (RunningList.ItemContainerGenerator.ContainerFromItem(e) is FrameworkElement c)
         {
-            var shrink = new DoubleAnimation(DockSlot, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+            var shrink = new DoubleAnimation(DockSlot, 0, Services.Theme.Ms(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
             shrink.Completed += (_, _) => { _running.Remove(e); _removing.Remove(e); };
             c.BeginAnimation(WidthProperty, shrink);
-            c.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)));
+            c.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Theme.Ms(160)));
         }
         else { _running.Remove(e); _removing.Remove(e); }
     }
@@ -342,10 +342,10 @@ public partial class BarWindow : Window
         entry.IsNew = false;
         if (IsBarMode) return; // dans la barre, pas de rebond (l'icône sortirait de la barre)
         if (DockFx.Transforms(sender) is not var (scale, _)) return;
-        var pop = new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(560)) { EasingFunction = new SpringEase { Damping = 6.5, Frequency = 12 } };
+        var pop = new DoubleAnimation(0.2, 1, Services.Theme.Ms(560)) { EasingFunction = new SpringEase { Damping = 6.5, Frequency = 12 } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        ((UIElement)sender).BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        ((UIElement)sender).BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(180)));
     }
 
     // ------------------------------------------------------------ clics
@@ -506,7 +506,7 @@ public partial class BarWindow : Window
     {
         ShellGlass.Suspended = !visible;
         Shell.IsHitTestVisible = visible;
-        Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(visible ? 1 : 0, TimeSpan.FromMilliseconds(ms)));
+        Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(visible ? 1 : 0, Services.Theme.Ms(ms)));
     }
 
     /// <summary>
@@ -592,7 +592,7 @@ internal static class DockFx
     public static void Magnify(object sender, double to)
     {
         if (Transforms(sender) is not var (scale, _)) return;
-        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(420)) { EasingFunction = new SpringEase { Damping = 8, Frequency = 13 } };
+        var a = new DoubleAnimation(to, Services.Theme.Ms(420)) { EasingFunction = new SpringEase { Damping = 8, Frequency = 13 } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, a);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, a);
     }
@@ -600,6 +600,7 @@ internal static class DockFx
     /// <summary>L'icône saute deux fois au lancement, comme sur macOS.</summary>
     public static void Bounce(object sender)
     {
+        if (Nacre.Services.Theme.NoSpring) return; // pas de rebond en animations réduites ou absentes
         if (Transforms(sender) is not var (_, move)) return;
         var k = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
         var up = new QuadraticEase { EasingMode = EasingMode.EaseOut };

@@ -143,10 +143,10 @@ public sealed class SearchWindow : Window
         _box.Focus();
         Keyboard.Focus(_box);
 
-        var spring = new DoubleAnimation(0.92, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = new SpringEase { Damping = 7.5, Frequency = 12 } };
+        var spring = new DoubleAnimation(0.92, 1, Services.Theme.Ms(420)) { EasingFunction = new SpringEase { Damping = 7.5, Frequency = 12 } };
         _scale.BeginAnimation(ScaleTransform.ScaleXProperty, spring);
         _scale.BeginAnimation(ScaleTransform.ScaleYProperty, spring);
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Theme.Ms(140)));
     }
 
     /// <summary>Windows refuse parfois le premier plan à une appli qui n'a pas été cliquée : on le demande poliment.</summary>
@@ -164,7 +164,7 @@ public sealed class SearchWindow : Window
     {
         if (_closing || !IsVisible) return;
         _closing = true;
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110));
+        var fade = new DoubleAnimation(0, Services.Theme.Ms(110));
         fade.Completed += (_, _) => { if (_closing) Hide(); };
         BeginAnimation(OpacityProperty, fade);
     }

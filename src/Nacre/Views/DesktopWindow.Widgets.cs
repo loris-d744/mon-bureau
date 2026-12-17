@@ -266,7 +266,7 @@ public partial class DesktopWindow
 
     private static void AnimateTo(UIElement el, DependencyProperty p, double to, IEasingFunction ease)
     {
-        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var a = new DoubleAnimation(to, Services.Theme.Ms(520)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
         a.Completed += (_, _) => el.SetValue(p, to);
         el.SetValue(p, to);
         el.BeginAnimation(p, a);
@@ -296,10 +296,10 @@ public partial class DesktopWindow
         host.RenderTransformOrigin = new Point(0.5, 0.5);
         var scale = new ScaleTransform(0.85, 0.85);
         host.RenderTransform = scale;
-        var pop = new DoubleAnimation(1, TimeSpan.FromMilliseconds(520)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 11 } };
+        var pop = new DoubleAnimation(1, Services.Theme.Ms(520)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 11 } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        host.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
+        host.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(220)));
         StartEditing();
     }
 
@@ -562,6 +562,7 @@ public partial class DesktopWindow
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 50, ShadowDepth = 12, Direction = 270, Opacity = 0.45 },
             Children = { glass },
         };
+        Glass.Track(panel);
         _gallery = new Grid { Children = { scrim, panel } };
         scrim.MouseLeftButtonDown += (_, _) => CloseGallery();
         Root.Children.Add(_gallery);
@@ -569,11 +570,11 @@ public partial class DesktopWindow
         panel.RenderTransformOrigin = new Point(0.5, 0.5);
         var scale = new ScaleTransform(0.9, 0.9);
         panel.RenderTransform = scale;
-        var pop = new DoubleAnimation(1, TimeSpan.FromMilliseconds(560)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 10 } };
+        var pop = new DoubleAnimation(1, Services.Theme.Ms(560)) { EasingFunction = new SpringEase { Damping = 7, Frequency = 10 } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
         _gallery.Opacity = 0;
-        _gallery.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
+        _gallery.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(200)));
         _gallery.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { CloseGallery(); e.Handled = true; } };
         _gallery.Focusable = true;
         _gallery.Focus();

@@ -338,6 +338,7 @@ public static class Styles
         t.BarMode = t.BarMode; t.BarPosition = t.BarPosition; t.BarShape = t.BarShape; t.BarWidth = t.BarWidth;
         t.BarHeight = t.BarHeight; t.BarMargin = t.BarMargin; t.BarBorder = t.BarBorder;
         t.BarOpacity = t.BarOpacity; t.BarTint = t.BarTint; t.BarIcon = t.BarIcon;
+        t.UiFont = t.UiFont; t.Animations = t.Animations; t.Shadow = t.Shadow;
         return t;
     }
 }

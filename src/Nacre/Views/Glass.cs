@@ -70,12 +70,41 @@ public class Glass : Grid
             if (w.TryGetTarget(out var g)) { g.UpdateTint(); g.UpdateShape(); g._lastView = default; g.UpdateBackdrop(); }
     }
 
+    // ------------------------------------------------------------ ombres (réglage « Ombre »)
+
+    private static double _shadowFactor = 1;
+    private static readonly List<(WeakReference<DropShadowEffect> effect, double baseOpacity)> Shadows = new();
+
+    /// <summary>
+    /// Range l'ombre portée d'un élément parmi celles que règle « Ombre » (docks, barre, volets, widgets).
+    /// Son opacité d'origine est gardée : l'ombre choisie la multiplie (0,42 = comme avant).
+    /// </summary>
+    public static void Track(UIElement element)
+    {
+        if (element.Effect is not DropShadowEffect e) return;
+        if (e.IsFrozen) element.Effect = e = e.Clone();
+        if (Shadows.Any(s => s.effect.TryGetTarget(out var x) && ReferenceEquals(x, e))) return;
+        Shadows.RemoveAll(s => !s.effect.TryGetTarget(out _));
+        Shadows.Add((new WeakReference<DropShadowEffect>(e), e.Opacity));
+        e.Opacity = Math.Min(1, e.Opacity * _shadowFactor);
+    }
+
+    /// <summary>Change la force de toutes les ombres rangées (0 à 1 ; <see cref="Nacre.Services.ThemeSettings.DefaultShadow"/> = comme avant).</summary>
+    public static void SetShadow(double strength)
+    {
+        _shadowFactor = Math.Clamp(strength, 0, 1) / Nacre.Services.ThemeSettings.DefaultShadow;
+        Shadows.RemoveAll(s => !s.effect.TryGetTarget(out _));
+        foreach (var (effect, baseOpacity) in Shadows)
+            if (effect.TryGetTarget(out var e)) e.Opacity = Math.Min(1, baseOpacity * _shadowFactor);
+    }
+
     /// <summary>
     /// Ombre d'un verre flottant : on ne garde que ce qui dépasse autour du verre. Pleine, elle se verrait
     /// à travers (le verre flottant laisse voir ce qui est derrière lui).
     /// </summary>
     public static void HollowShadow(System.Windows.Controls.Border shadow)
     {
+        Track(shadow);
         void Cut()
         {
             double w = shadow.ActualWidth, h = shadow.ActualHeight, r = shadow.CornerRadius.TopLeft;
@@ -330,7 +359,12 @@ public sealed class SpringEase : EasingFunctionBase
     /// <summary>Fréquence d'oscillation.</summary>
     public double Frequency { get => (double)GetValue(FrequencyProperty); set => SetValue(FrequencyProperty, value); }
 
-    protected override double EaseInCore(double t) => 1 - Math.Exp(-Damping * t) * Math.Cos(Frequency * t);
+    protected override double EaseInCore(double t) => Nacre.Services.Theme.Animations switch
+    {
+        "none" => 1,                      // tout change d'un coup
+        "reduced" => 1 - (1 - t) * (1 - t) * (1 - t), // arrivée douce, sans rebond
+        _ => 1 - Math.Exp(-Damping * t) * Math.Cos(Frequency * t),
+    };
 
     protected override Freezable CreateInstanceCore() => new SpringEase();
 }

@@ -7,7 +7,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         UseLayoutRounding="True"
-        FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextMain}">
+        FontFamily="{DynamicResource UiFont}" Foreground="{StaticResource TextMain}">
     <Window.Resources>
         <!-- Tailles du dock : remplacées par le code selon l'onglet « Personnaliser » -->
         <sys:Double x:Key="DockIconSize">58</sys:Double>

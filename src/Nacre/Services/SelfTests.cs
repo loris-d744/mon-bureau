@@ -196,10 +196,12 @@ public static class SelfTests
             var s = new Settings { BarItems = BarLayout.Default() };
             s.Theme.Accent = "#123456";
             s.Theme.BarMode = "bar";
+            s.Theme.UiFont = "Georgia"; s.Theme.Animations = "none"; s.Theme.Shadow = 0.2;
             Styles.Export(Styles.Capture("x", s), path);
             var st = Styles.Import(path);
             if (st == null) return "import null";
             return Eq(st.Theme.Accent, "#123456", "accent") ?? Eq(st.Theme.BarMode, "bar", "style")
+                ?? Eq(st.Theme.UiFont, "Georgia", "police") ?? Eq(st.Theme.Animations, "none", "animations") ?? Eq(st.Theme.Shadow, 0.2, "ombre")
                 ?? Eq(string.Join(",", st.BarItems?.Select(i => i.Type) ?? Array.Empty<string>()), string.Join(",", s.BarItems.Select(i => i.Type)), "types");
         }));
         yield return Check("Style_NoPersonalData", () => WithTemp(path =>
@@ -228,7 +230,8 @@ public static class SelfTests
             if (Styles.Import(path) != null) return "JSON tronqué accepté";
             File.WriteAllText(path, """
                 { "Name": "x", "Version": 1,
-                  "Theme": { "BarHeight": 500, "Accent": "pas une couleur", "Blur": "beaucoup", "SteamApiKey": "CLE" },
+                  "Theme": { "BarHeight": 500, "Accent": "pas une couleur", "Blur": "beaucoup", "SteamApiKey": "CLE",
+                            "UiFont": "a\u0001b", "Animations": "wobbly", "Shadow": 9 },
                   "BarItems": [ { "Type": "inconnu", "Anchor": "left" }, { "Type": "clock", "Anchor": "right", "Span": 4 },
                                 { "Type": "widget", "Anchor": "left", "Span": 5, "Data": { "kind": "note", "text": "perso" } } ] }
                 """);
@@ -236,6 +239,7 @@ public static class SelfTests
             if (st == null) return "style valide refusé";
             return Eq(st.Theme.BarHeight, 72.0, "hauteur") ?? Eq(st.Theme.Accent, new ThemeSettings().Accent, "accent")
                 ?? Eq(st.Theme.Blur, new ThemeSettings().Blur, "flou")
+                ?? Eq(st.Theme.UiFont, "Segoe UI", "police") ?? Eq(st.Theme.Animations, "normal", "animations") ?? Eq(st.Theme.Shadow, 1.0, "ombre")
                 ?? Eq(st.BarItems!.Any(i => i.Type == "inconnu"), false, "type inconnu retiré")
                 ?? Eq(st.BarItems!.Any(i => i.Type == BarTypes.Clock), true, "heure gardée")
                 ?? Eq(st.BarItems!.First(i => i.Type == BarTypes.Widget).Data.ContainsKey("text"), false, "texte de la note retiré");

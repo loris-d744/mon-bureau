@@ -208,7 +208,7 @@ public partial class DesktopWindow
         }
         // Le ressort : la largeur part un peu avant la hauteur, ce qui donne un mouvement plus organique.
         var ease = expanding ? new SpringEase { Damping = 6.5, Frequency = 9 } : new SpringEase { Damping = 8, Frequency = 10.5 };
-        var time = expanding ? ExpandTime : CollapseTime;
+        var time = Services.Theme.Ms((expanding ? ExpandTime : CollapseTime).TimeSpan.TotalMilliseconds);
         Shell.BeginAnimation(WidthProperty, new DoubleAnimation(w, time) { EasingFunction = ease });
         Shell.BeginAnimation(HeightProperty, new DoubleAnimation(h, time)
         {
@@ -219,7 +219,7 @@ public partial class DesktopWindow
 
     private static void Fade(UIElement el, double to, int ms, int delay = 0, Action? then = null)
     {
-        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var a = new DoubleAnimation(to, Services.Theme.Ms(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
         if (then != null) a.Completed += (_, _) => then();
         el.BeginAnimation(OpacityProperty, a);
     }
