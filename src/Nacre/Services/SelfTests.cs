@@ -191,5 +191,62 @@ public static class SelfTests
                 .Count(t => t.IsSubclassOf(typeof(Views.Widget)) && t.GetMethod(nameof(Views.Widget.BuildBar))?.DeclaringType == t);
             return Eq(withBar, Views.Widget.BarKinds.Count, "widgets avec BuildBar");
         });
+        yield return Check("Style_Roundtrip", () => WithTemp(path =>
+        {
+            var s = new Settings { BarItems = BarLayout.Default() };
+            s.Theme.Accent = "#123456";
+            s.Theme.BarMode = "bar";
+            Styles.Export(Styles.Capture("x", s), path);
+            var st = Styles.Import(path);
+            if (st == null) return "import null";
+            return Eq(st.Theme.Accent, "#123456", "accent") ?? Eq(st.Theme.BarMode, "bar", "style")
+                ?? Eq(string.Join(",", st.BarItems?.Select(i => i.Type) ?? Array.Empty<string>()), string.Join(",", s.BarItems.Select(i => i.Type)), "types");
+        }));
+        yield return Check("Style_NoPersonalData", () => WithTemp(path =>
+        {
+            var s = new Settings { SteamApiKey = "CLESTEAMXYZ", SteamId64 = "76561190000000000", WallpaperPath = @"C:\Users\Moi\fond.jpg" };
+            s.Notifications.Add(new NotificationRecord { Title = "NOTIFPERSO" });
+            s.IslandShelf.Add(@"C:\Users\Moi\ETAGEREPERSO.txt");
+            var note = new BarItem { Type = BarTypes.Widget, Anchor = "left", Span = 5 };
+            note.Data["kind"] = "note"; note.Data["text"] = "NOTESECRETE";
+            var ai = new BarItem { Type = BarTypes.Widget, Anchor = "left", Span = 5 };
+            ai.Data["kind"] = "ai"; ai.Data["key"] = "sk-CLEIAXYZ";
+            var weather = new BarItem { Type = BarTypes.Widget, Anchor = "left", Span = 5 };
+            weather.Data["kind"] = "weather"; weather.Data["city"] = "VILLEPERSO";
+            s.BarItems = new List<BarItem> { note, ai, weather, new() { Type = BarTypes.Apps } };
+            Styles.Export(Styles.Capture("x", s), path);
+            var text = File.ReadAllText(path);
+            foreach (var bad in new[] { "SteamApiKey", "SteamId64", "Notifications", "IslandShelf", "CLESTEAMXYZ", "76561190000000000",
+                "NOTIFPERSO", "ETAGEREPERSO", "NOTESECRETE", "sk-CLEIAXYZ", "VILLEPERSO", "fond.jpg" })
+                if (text.Contains(bad, StringComparison.OrdinalIgnoreCase)) return "le fichier contient " + bad;
+            // Le type de chaque mini-widget, lui, est gardé
+            return text.Contains("\"note\"") && text.Contains("\"weather\"") ? null : "types des mini-widgets perdus";
+        }));
+        yield return Check("Style_Import_Bad", () => WithTemp(path =>
+        {
+            File.WriteAllText(path, "{ \"Name\": \"x\", \"Theme\": { \"Accent\": \"#12");
+            if (Styles.Import(path) != null) return "JSON tronqué accepté";
+            File.WriteAllText(path, """
+                { "Name": "x", "Version": 1,
+                  "Theme": { "BarHeight": 500, "Accent": "pas une couleur", "Blur": "beaucoup", "SteamApiKey": "CLE" },
+                  "BarItems": [ { "Type": "inconnu", "Anchor": "left" }, { "Type": "clock", "Anchor": "right", "Span": 4 },
+                                { "Type": "widget", "Anchor": "left", "Span": 5, "Data": { "kind": "note", "text": "perso" } } ] }
+                """);
+            var st = Styles.Import(path);
+            if (st == null) return "style valide refusé";
+            return Eq(st.Theme.BarHeight, 72.0, "hauteur") ?? Eq(st.Theme.Accent, new ThemeSettings().Accent, "accent")
+                ?? Eq(st.Theme.Blur, new ThemeSettings().Blur, "flou")
+                ?? Eq(st.BarItems!.Any(i => i.Type == "inconnu"), false, "type inconnu retiré")
+                ?? Eq(st.BarItems!.Any(i => i.Type == BarTypes.Clock), true, "heure gardée")
+                ?? Eq(st.BarItems!.First(i => i.Type == BarTypes.Widget).Data.ContainsKey("text"), false, "texte de la note retiré");
+        }));
+    }
+
+    /// <summary>Lance un test avec un fichier temporaire (effacé ensuite).</summary>
+    private static string? WithTemp(Func<string, string?> body)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "nacre-test-" + Guid.NewGuid().ToString("N")[..8] + Styles.Extension);
+        try { return body(path); }
+        finally { try { File.Delete(path); } catch { } }
     }
 }

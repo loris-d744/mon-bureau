@@ -80,8 +80,31 @@ public static class SettingsWindow
 
         // --- Personnaliser : les réglages s'appliquent en direct ; « Fermer » sans enregistrer revient en arrière ---
         var theme = s.Theme.Copy();
+        // Disposition de la barre d'un style essayé (aperçu en direct) ; null = la disposition enregistrée, inchangée
+        List<BarItem>? barItems = null;
         bool saved = false;
-        w.Closed += (_, _) => { if (!saved) Theme.Apply(s.Theme); };
+        w.Closed += (_, _) =>
+        {
+            if (saved) return;
+            // La barre retrouve sa disposition enregistrée avant que le thème ne la reconstruise
+            if (barItems != null && app.Bar != null) app.Bar.PreviewItems = null;
+            Theme.Apply(s.Theme);
+            if (barItems != null && BarWindow.IsBarMode) app.Bar?.RebuildBar();
+        };
+        // Essayer un style : thème et disposition s'appliquent en direct (les mini-widgets déjà posés gardent leurs données)
+        void ApplyStyle(NacreStyle st)
+        {
+            theme = Styles.MergeTheme(st, theme);
+            bool wasBar = BarWindow.IsBarMode;
+            if (st.BarItems != null)
+            {
+                barItems = Styles.MergeItems(st, barItems ?? s.BarItems, s.BarItems);
+                if (app.Bar != null) app.Bar.PreviewItems = barItems;
+            }
+            Theme.Apply(theme);
+            if (st.BarItems != null && wasBar && BarWindow.IsBarMode) app.Bar?.RebuildBar();
+            Build();
+        }
 
         var save = Ui.Button("Enregistrer", primary: true);
         var cancel = Ui.Button("Fermer");
@@ -90,8 +113,14 @@ public static class SettingsWindow
         bool Commit()
         {
             saved = true;
+            if (barItems != null)
+            {
+                s.BarItems = barItems;
+                if (app.Bar != null) app.Bar.PreviewItems = null;
+            }
             s.Theme = theme.Copy();
             Theme.Apply(s.Theme);
+            if (barItems != null && BarWindow.IsBarMode) app.Bar?.RebuildBar();
             bool steamChanged = (s.SteamApiKey ?? "") != key.Text.Trim() || (s.SteamId64 ?? "") != steamId.Text.Trim();
             s.SteamApiKey = string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
             s.SteamId64 = string.IsNullOrWhiteSpace(steamId.Text) ? null : steamId.Text.Trim();
@@ -153,6 +182,7 @@ public static class SettingsWindow
         {
             nav.Children.Clear();
             var pages = new List<(string name, string glyph, UIElement body)> { ("Général", "", general) };
+            pages.Add(("Styles", "\uE771", StylesPage(w, s, () => theme, () => barItems ?? s.BarItems, ApplyStyle, Build)));
             pages.AddRange(Customize(w, () => theme, t => theme = t, Build, EditLayout));
             if (!pages.Any(p => p.name == current)) current = "Général";
             foreach (var (name, glyph, body) in pages)
@@ -319,6 +349,250 @@ public static class SettingsWindow
         });
         Refresh();
         return root;
+    }
+
+    // =================================================================== Styles
+
+    /// <summary>
+    /// La page « Styles » : les styles tout prêts et ceux de l'utilisateur (clic = essayer en direct), enregistrer le
+    /// style actuel, importer, et sur un style perso : exporter, renommer, supprimer. La liste des styles perso est
+    /// enregistrée tout de suite ; le style essayé, lui, ne l'est qu'avec « Enregistrer ».
+    /// </summary>
+    private static UIElement StylesPage(Window w, Settings s, Func<ThemeSettings> getTheme, Func<List<BarItem>?> getItems, Action<NacreStyle> apply, Action rebuild)
+    {
+        var dim = Ui.B("#B3FFFFFF");
+        var flat = (Style)Application.Current.Resources["Flat"];
+        var panel = new StackPanel();
+        static TextBlock Section(string text, double top) => new() { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top, 0, 6) };
+        TextBlock Hint(string text) => new() { Text = text, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+
+        string Unique(string name)
+        {
+            name = Styles.CleanName(name);
+            string n = name;
+            for (int i = 2; s.SavedStyles.Any(x => x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = $"{name} ({i})";
+            return n;
+        }
+
+        Button SmallButton(string text, Action onClick)
+        {
+            var b = new Button
+            {
+                Style = flat, Padding = new Thickness(3, 2, 3, 2),
+                Content = new TextBlock { Text = text, FontSize = 12, Foreground = dim },
+            };
+            b.Click += (_, _) => onClick();
+            return b;
+        }
+
+        FrameworkElement Tile(NacreStyle st, bool mine)
+        {
+            var box = new StackPanel { Width = 186, Margin = new Thickness(0, 0, 6, 12) };
+            var b = new Button { Style = flat, ToolTip = T("Essayer ce style"), HorizontalAlignment = HorizontalAlignment.Left };
+            b.Content = new StackPanel
+            {
+                Children =
+                {
+                    StyleThumb(st),
+                    new TextBlock { Text = mine ? st.Name : T(st.Name), FontSize = 13, Margin = new Thickness(2, 6, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 180 },
+                },
+            };
+            b.Click += (_, _) => apply(st);
+            box.Children.Add(b);
+            if (mine)
+            {
+                var actions = new WrapPanel { Margin = new Thickness(-4, 2, 0, 0), MaxWidth = 196 };
+                actions.Children.Add(SmallButton(T("Exporter…"), () =>
+                {
+                    var safe = string.Concat(st.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                    var dlg = new SaveFileDialog { Title = T("Exporter le style"), FileName = safe + Styles.Extension, DefaultExt = Styles.Extension, Filter = T("Style Nacre") + "|*" + Styles.Extension };
+                    if (dlg.ShowDialog(w) != true) return;
+                    try { Styles.Export(st, dlg.FileName); }
+                    catch { MessageBox.Show(w, T("Impossible d'écrire ce fichier."), "Nacre"); }
+                }));
+                actions.Children.Add(SmallButton(T("Renommer"), () =>
+                {
+                    var answer = InputWindow.Ask(w, T("Renommer le style"), T("Nouveau nom :"), st.Name);
+                    if (answer == null || Styles.CleanName(answer) == st.Name) return;
+                    st.Name = Unique(answer);
+                    s.Save();
+                    rebuild();
+                }));
+                actions.Children.Add(SmallButton(T("Supprimer"), () =>
+                {
+                    if (MessageBox.Show(w, T("Supprimer le style « {0} » ?", st.Name), "Nacre", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                    s.SavedStyles.Remove(st);
+                    s.Save();
+                    rebuild();
+                }));
+                box.Children.Add(actions);
+            }
+            return box;
+        }
+
+        panel.Children.Add(Section(T("Styles tout prêts"), 0));
+        var builtIn = new WrapPanel();
+        foreach (var st in Styles.BuiltIn) builtIn.Children.Add(Tile(st, false));
+        panel.Children.Add(builtIn);
+
+        panel.Children.Add(Section(T("Mes styles"), 10));
+        if (s.SavedStyles.Count == 0)
+            panel.Children.Add(new TextBlock { Text = T("Aucun style enregistré pour l'instant."), FontSize = 13, Foreground = dim, Margin = new Thickness(0, 0, 0, 8) });
+        else
+        {
+            var mine = new WrapPanel();
+            foreach (var st in s.SavedStyles.ToList()) mine.Children.Add(Tile(st, true));
+            panel.Children.Add(mine);
+        }
+
+        var saveStyle = Ui.Button(T("Enregistrer mon style…"));
+        saveStyle.Margin = new Thickness(0, 0, 8, 0);
+        saveStyle.Click += (_, _) =>
+        {
+            var answer = InputWindow.Ask(w, T("Enregistrer mon style"), T("Nom du style :"), T("Mon style"));
+            if (answer == null) return;
+            s.SavedStyles.Add(Styles.Capture(Unique(answer), getTheme(), getItems()));
+            s.Save();
+            rebuild();
+        };
+        var import = Ui.Button(T("Importer…"));
+        import.Margin = new Thickness(0);
+        import.Click += (_, _) =>
+        {
+            var dlg = new OpenFileDialog { Title = T("Importer un style"), Filter = T("Style Nacre") + "|*" + Styles.Extension };
+            if (dlg.ShowDialog(w) != true) return;
+            var st = Styles.Import(dlg.FileName);
+            if (st == null) { MessageBox.Show(w, T("Ce fichier n'est pas un style Nacre valide."), "Nacre"); return; }
+            st.Name = Unique(st.Name);
+            s.SavedStyles.Add(st);
+            s.Save();
+            apply(st); // l'essaie tout de suite (et redessine la page)
+        };
+        var row = Ui.Row(saveStyle, import);
+        row.Margin = new Thickness(0, 6, 0, 0);
+        panel.Children.Add(row);
+        panel.Children.Add(Hint(T("Cliquer sur un style l'essaie tout de suite : « Enregistrer » le garde, « Fermer » revient comme avant.")));
+        panel.Children.Add(Hint(T("Un style ne garde que l'apparence et la disposition de la barre : jamais la clé Steam, les notes, la ville de la météo ni rien de personnel.")));
+        return panel;
+    }
+
+    /// <summary>Petite image d'un style : un écran teinté de sa couleur, avec sa barre ou son dock.</summary>
+    private static FrameworkElement StyleThumb(NacreStyle st)
+    {
+        var t = st.Theme;
+        var accent = Theme.AccentOf(t);
+        const double W = 180, H = 100;
+        var screen = new Grid { Width = W, Height = H, ClipToBounds = true };
+        screen.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Background = new LinearGradientBrush(Color.FromRgb((byte)(accent.R * 0.55), (byte)(accent.G * 0.55), (byte)(accent.B * 0.55)), Color.FromRgb(0x12, 0x13, 0x1A), 45),
+            BorderBrush = Ui.B("#33FFFFFF"), BorderThickness = new Thickness(1),
+        });
+        // Fond des docks et de la barre : uni (sombre) ou verre (clair)
+        byte shade = (byte)(255 * (1 - Math.Clamp(t.Darkness, 0, 0.6)));
+        Color Surface(double opacity)
+        {
+            double a = (t.Surface == "glass" ? 0.28 : 0.85) * Math.Clamp(opacity, 0.12, 1);
+            var baseColor = t.Surface == "glass" ? Color.FromRgb(shade, shade, shade) : Color.FromRgb(0x24, 0x25, 0x2C);
+            return Color.FromArgb((byte)(255 * a), baseColor.R, baseColor.G, baseColor.B);
+        }
+        Border Dot(double size, bool accentDot = false) => new()
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 4), Margin = new Thickness(1.2, 0, 1.2, 0),
+            Background = accentDot ? new SolidColorBrush(accent) : Ui.B("#D0FFFFFF"), VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        if (t.BarMode != "bar" || st.BarItems == null)
+        {
+            // Dock au milieu et deux petits docks dans les coins
+            var dock = new Border
+            {
+                Height = 15, CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 0, 4, 0), Background = new SolidColorBrush(Surface(1)),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5),
+                BorderBrush = Ui.B("#40FFFFFF"), BorderThickness = new Thickness(0.6),
+            };
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < 6; i++) dots.Children.Add(Dot(9, i == 0));
+            dock.Child = dots;
+            screen.Children.Add(dock);
+            foreach (var side in new[] { HorizontalAlignment.Left, HorizontalAlignment.Right })
+                screen.Children.Add(new Border
+                {
+                    Width = 22, Height = 11, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Surface(1)),
+                    HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 6, 6),
+                });
+            return Wrap(screen);
+        }
+
+        // La barre : hauteur, position, forme, largeur, opacité, liseré, puis ses éléments par ancre
+        double h = Math.Round(t.BarHeight / 48 * 13), m = t.BarShape == "floating" ? 4 : 0, cell = h / 2;
+        bool top = t.BarPosition == "top", fit = t.BarWidth == "fit";
+        var bar = new Grid
+        {
+            Height = h, Margin = new Thickness(m, top ? m : 0, m, top ? 0 : m),
+            VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+            HorizontalAlignment = fit ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
+        };
+        bar.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(m > 0 ? h / 2.6 : 0), Background = new SolidColorBrush(Surface(t.BarOpacity)),
+            BorderThickness = new Thickness(t.BarBorder == "none" ? 0 : 0.8),
+            BorderBrush = t.BarBorder == "accent" ? new SolidColorBrush(accent) : Ui.B("#50FFFFFF"),
+        });
+        if (t.BarTint > 0)
+            bar.Children.Add(new Border { CornerRadius = new CornerRadius(m > 0 ? h / 2.6 : 0), Background = new SolidColorBrush(Color.FromArgb((byte)(90 * t.BarTint), accent.R, accent.G, accent.B)) });
+
+        var groups = new Grid { Margin = new Thickness(3, 0, 3, 0) };
+        foreach (var (anchor, align) in new[] { ("left", HorizontalAlignment.Left), ("center", HorizontalAlignment.Center), ("right", HorizontalAlignment.Right) })
+        {
+            var g = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var i in st.BarItems.Where(i => i.Anchor == anchor))
+            {
+                if (i.Type == BarTypes.Flex) continue;
+                if (i.Gap > 0) g.Children.Add(new Border { Width = Math.Min(i.Gap, 3) * cell * 0.5 });
+                double d = Math.Max(4, h * 0.5);
+                switch (i.Type)
+                {
+                    case BarTypes.Widget:
+                        g.Children.Add(new Border { Width = Math.Clamp(i.Span, 3, 8) * cell * 0.75, Height = d * 0.8, CornerRadius = new CornerRadius(2), Background = Ui.B("#70FFFFFF"), Margin = new Thickness(1.2, 0, 1.2, 0) });
+                        break;
+                    case BarTypes.Separator:
+                        g.Children.Add(new Border { Width = 0.8, Height = d, Background = Ui.B("#60FFFFFF"), Margin = new Thickness(1.5, 0, 1.5, 0) });
+                        break;
+                    case BarTypes.Pinned:
+                    case BarTypes.Running:
+                        for (int k = 0; k < (i.Type == BarTypes.Pinned ? 3 : 2); k++)
+                        {
+                            g.Children.Add(Dot(d, k == 0 && i.Type == BarTypes.Pinned));
+                            if (t.BarLabels && i.Type == BarTypes.Running) g.Children.Add(new Border { Width = d * 1.6, Height = d * 0.35, Background = Ui.B("#60FFFFFF"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) });
+                        }
+                        break;
+                    case BarTypes.Clock:
+                        g.Children.Add(new Border { Width = d * 2, Height = d * 0.5, Background = Ui.B("#C0FFFFFF"), Margin = new Thickness(1.2, 0, 1.2, 0) });
+                        break;
+                    case BarTypes.Search:
+                        g.Children.Add(new Border { Width = d, Height = d, CornerRadius = new CornerRadius(d / 2), BorderThickness = new Thickness(1), BorderBrush = Ui.B("#D0FFFFFF"), Margin = new Thickness(1.2, 0, 1.2, 0) });
+                        break;
+                    default:
+                        g.Children.Add(Dot(d * (i.Type == BarTypes.Apps ? 1 : 0.6), i.Type == BarTypes.Apps));
+                        break;
+                }
+            }
+            groups.Children.Add(g);
+        }
+        if (fit)
+        {
+            // Ajustée au contenu : un seul groupe, centré
+            var all = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(5, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+            foreach (var g in groups.Children.OfType<StackPanel>().ToList()) { groups.Children.Remove(g); g.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(g); }
+            bar.Children.Add(all);
+        }
+        else bar.Children.Add(groups);
+        screen.Children.Add(bar);
+        return Wrap(screen);
+
+        static FrameworkElement Wrap(Grid g) => new Border { CornerRadius = new CornerRadius(8), Child = g, ClipToBounds = true };
     }
 
     // =================================================================== Personnaliser

@@ -65,6 +65,11 @@ public partial class BarWindow
     internal List<BarItem>? EditingItems { get; set; }
     /// <summary>Le mode disposition est ouvert sur cette barre.</summary>
     internal bool Editing => EditingItems != null;
+    /// <summary>
+    /// Disposition d'un style essayé dans les paramètres (aperçu en direct) : la barre l'affiche à la place de
+    /// <c>Settings.BarItems</c>, sans rien enregistrer. null = la disposition enregistrée.
+    /// </summary>
+    internal List<BarItem>? PreviewItems { get; set; }
     /// <summary>La toile de la barre : ses coordonnées sont celles de la grille (une case = <see cref="Cell"/>).</summary>
     internal Canvas BarSurface => BarCanvas;
     /// <summary>Nombre de cases de la barre au dernier placement.</summary>
@@ -153,8 +158,8 @@ public partial class BarWindow
         // Disposition par défaut : on la garde en mémoire telle quelle, pour que ses éléments gardent leurs identifiants
         // (un mini-widget y retrouve ses réglages d'une reconstruction à l'autre ; enregistrée au prochain Save)
         var settings = App.Current.Settings;
-        if (EditingItems == null && settings != null && settings.BarItems == null) settings.BarItems = BarLayout.Default();
-        _barItems = EditingItems ?? BarLayout.Sanitize(settings?.BarItems);
+        if (EditingItems == null && PreviewItems == null && settings != null && settings.BarItems == null) settings.BarItems = BarLayout.Default();
+        _barItems = EditingItems ?? PreviewItems ?? BarLayout.Sanitize(settings?.BarItems);
         foreach (var item in _barItems)
         {
             var host = new Border { VerticalAlignment = VerticalAlignment.Top };
