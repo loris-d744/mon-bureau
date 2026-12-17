@@ -214,15 +214,29 @@ public sealed class NetworkWidget : Widget
     public NetworkWidget(WidgetConfig c) : base(c)
     {
         _ = ReadProfileAsync();
-        SampleSpeed();
         _timer.Tick += (_, _) =>
         {
-            SampleSpeed();
-            if (_downText != null) _downText.Text = Speed(_down);
-            if (_upText != null) _upText.Text = Speed(_up);
-            if (++_tick % 5 == 0) _ = ReadProfileAsync();
+            // Économie : le débit n'est mesuré que quand il est affiché (volet ouvert, widget visible)
+            if (_downText?.IsVisible == true || _upText?.IsVisible == true)
+            {
+                SampleSpeed();
+                if (_downText != null) _downText.Text = Speed(_down);
+                if (_upText != null) _upText.Text = Speed(_up);
+            }
+            // L'état de la connexion : relu quand Windows signale un changement, sinon de temps en temps
+            if (++_tick % 30 == 0) _ = ReadProfileAsync();
         };
         _timer.Start();
+        _onStatus = _ => Application.Current?.Dispatcher.BeginInvoke(() => { _ = ReadProfileAsync(); });
+        try { Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _onStatus; } catch { }
+    }
+
+    private readonly Windows.Networking.Connectivity.NetworkStatusChangedEventHandler _onStatus;
+
+    public override void Dispose()
+    {
+        _timer.Stop();
+        try { Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged -= _onStatus; } catch { }
     }
 
     private async Task ReadProfileAsync()
@@ -271,7 +285,9 @@ public sealed class NetworkWidget : Widget
             }
         }
         catch { return; }
-        if (_sharedAt != 0)
+        // Après une pause (volet fermé) : nouveau point de départ, pas une moyenne sur toute la pause
+        if (_sharedAt == 0 || now - _sharedAt > 3000) (_sharedDown, _sharedUp) = (0, 0);
+        else
         {
             double seconds = Math.Max(0.5, (now - _sharedAt) / 1000.0);
             _sharedDown = Math.Max(0, rx - _sharedRx) / seconds;
@@ -336,7 +352,6 @@ public sealed class NetworkWidget : Widget
         return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { head, new Border { Height = 12 }, rates, new Border { Height = 12 }, buttons } };
     }
 
-    public override void Dispose() => _timer.Stop();
 }
 
 // =================================================================== Icônes cachées

@@ -151,6 +151,9 @@ public partial class DesktopWindow
 
         var dock = DockRectHere();
         SetShellSize(dock.Width, dock.Height, animate: true, expanding: false);
+        // Mode Barre : pas de dock où se poser, le panneau s'efface en rétrécissant (sinon un « dock » vide reste au-dessus de la barre)
+        bool bar = BarWindow.IsBarMode;
+        if (bar) Fade(Shell, 0, 220, delay: 60, then: () => { if (!_expanded) Shell.Visibility = Visibility.Collapsed; });
         if (SearchBox.Text.Length > 0) SearchBox.Clear();
 
         // Une fois revenu à la taille du dock : le vrai dock réapparaît, le bureau retourne derrière
@@ -160,7 +163,7 @@ public partial class DesktopWindow
             done.Stop();
             if (_expanded || id != _expandId) return;
             App.Current.Bar?.SetDockVisible(true, 90);
-            Fade(Shell, 0, 120, then: () => { if (!_expanded) Shell.Visibility = Visibility.Collapsed; });
+            if (!bar) Fade(Shell, 0, 120, then: () => { if (!_expanded) Shell.Visibility = Visibility.Collapsed; });
             BringToFront(false);
             if (_overApps)
             {

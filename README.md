@@ -21,7 +21,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **Nacre-v1.3.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **Nacre-v1.3.1.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer Nacre**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -35,6 +35,14 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 `LISEZ-MOI.txt` du zip.
 
 ---
+
+## Nouveau dans la v1.3.1
+
+- **Bien plus léger** : une fois démarré, Nacre utilise environ **4 fois moins de processeur** et **2 fois moins de mémoire vive**
+  que la v1.3 (le son, le réseau, le widget IA, la barre Windows cachée et le chargement des icônes ont été revus).
+- **Grille plus légère** quand on modifie la barre : de simples points et des voiles arrondis.
+- **Barre** : un petit espace sépare maintenant la barre des fenêtres agrandies, et le menu des applis se referme proprement
+  (plus de « dock » vide qui reste un instant au-dessus de la barre).
 
 ## Nouveau dans la v1.3
 

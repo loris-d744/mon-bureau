@@ -78,8 +78,9 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 
 ## Où on en est
 
-- Dernière version publiée : **v1.3** (choix Dock ou Barre, barre personnalisable sur grille, mini-widgets, styles
-  partageables, police / animations / ombre). `Nacre.exe --tests` doit donner `TOTAL 26/26`.
+- Dernière version publiée : **v1.3.1** (correctif de la v1.3 : allègement processeur et mémoire, grille plus légère, espace
+  entre la barre et les fenêtres, fermeture propre du menu des applis). Numéros de version : toujours `1.3.1`, `1.4`… (jamais
+  `1.31` : la mise à jour compare chaque nombre, `1.31` passerait devant `1.4`). `Nacre.exe --tests` doit donner `TOTAL 26/26`.
 - Rien en cours.
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).

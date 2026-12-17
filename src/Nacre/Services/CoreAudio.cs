@@ -37,9 +37,12 @@ public static class CoreAudio
             if (vol == null) return null;
             Marshal.ThrowExceptionForHR(vol.GetMasterVolumeLevelScalar(out float v));
             Marshal.ThrowExceptionForHR(vol.GetMute(out bool m));
-            return (v, m, NameOf(dev!) ?? (flow == Output ? "Sortie audio" : "Micro"));
+            _names2 ??= new string?[2];
+            // Le nom n'est relu que quand l'appareil change
+            if (!ReferenceEquals(_nameOf?[flow], dev)) { _names2[flow] = NameOf(dev!); (_nameOf ??= new IMMDevice?[2])[flow] = dev; }
+            return (v, m, _names2[flow] ?? (flow == Output ? "Sortie audio" : "Micro"));
         }
-        catch { return null; }
+        catch { ForgetEndpoints(); return null; }
     }
 
     public static void SetVolume(float v) => SetVolume(Output, v);
@@ -94,6 +97,7 @@ public static class CoreAudio
         {
             var policy = (IPolicyConfig)new PolicyConfigCom();
             for (int role = 0; role < 3; role++) Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role));
+            ForgetEndpoints();
             return true;
         }
         catch (Exception ex) { App.Log(ex); return false; }
@@ -174,12 +178,37 @@ public static class CoreAudio
 
     // ------------------------------------------------------------ COM
 
+    // Économie : la sortie par défaut est gardée quelques secondes au lieu d'être recherchée à chaque lecture
+    // (le petit dock du son lit le volume plusieurs fois par seconde). Une par fil, les objets COM y sont liés.
+    [ThreadStatic] private static IMMDeviceEnumerator? _enumerator;
+    [ThreadStatic] private static (IAudioEndpointVolume? vol, IMMDevice? dev, long at)[]? _endpoints;
+    private const long EndpointKeepMs = 3000;
+
+    // Le nom de chaque appareil, relu seulement quand l'appareil change
+    [ThreadStatic] private static string?[]? _names2;
+    [ThreadStatic] private static IMMDevice?[]? _nameOf;
+
+    /// <summary>Oublie les sorties gardées (changement d'appareil par défaut).</summary>
+    private static void ForgetEndpoints() => _endpoints = null;
+
     private static (IAudioEndpointVolume? vol, IMMDevice? dev) Endpoint(int flow)
     {
-        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
-        if (enumerator.GetDefaultAudioEndpoint(flow, flow == Output ? 1 /* multimédia */ : 0 /* console */, out var dev) != 0 || dev == null) return (null, null);
+        _endpoints ??= new (IAudioEndpointVolume?, IMMDevice?, long)[2];
+        long now = Environment.TickCount64;
+        var kept = _endpoints[flow];
+        if (kept.vol != null && now - kept.at < EndpointKeepMs) return (kept.vol, kept.dev);
+        _endpoints[flow] = default;
+        _enumerator ??= (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+        if (_enumerator.GetDefaultAudioEndpoint(flow, flow == Output ? 1 /* multimédia */ : 0 /* console */, out var dev) != 0 || dev == null) return (null, null);
+        // Même appareil qu'avant : on garde l'objet du volume déjà ouvert
+        if (kept.vol != null && kept.dev != null && kept.dev.GetId(out var oldId) == 0 && dev.GetId(out var newId) == 0 && oldId == newId)
+        {
+            _endpoints[flow] = (kept.vol, kept.dev, now);
+            return (kept.vol, kept.dev);
+        }
         var iid = typeof(IAudioEndpointVolume).GUID;
         if (dev.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out object o) != 0) return (null, null);
+        _endpoints[flow] = ((IAudioEndpointVolume)o, dev, now);
         return ((IAudioEndpointVolume)o, dev);
     }
 

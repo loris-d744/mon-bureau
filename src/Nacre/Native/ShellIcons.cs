@@ -74,9 +74,11 @@ internal static class ShellIcons
 
     /// <summary>La plus grande icône (256 px), réduite proprement à <see cref="KeepSize"/>.</summary>
     public static ImageSource? FromParsingName(string parsingName)
-        => Shrink(FromParsingName(parsingName, 256) as BitmapSource, KeepSize);
+        => WithImage(parsingName, 256, hbm => ShrinkBits(hbm, KeepSize) ?? Shrink(HBitmapToSource(hbm) as BitmapSource, KeepSize));
 
-    public static ImageSource? FromParsingName(string parsingName, int size)
+    public static ImageSource? FromParsingName(string parsingName, int size) => WithImage(parsingName, size, HBitmapToSource);
+
+    private static ImageSource? WithImage(string parsingName, int size, Func<IntPtr, ImageSource?> convert)
     {
         try
         {
@@ -86,7 +88,7 @@ internal static class ShellIcons
             {
                 int hr = factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out IntPtr hbm);
                 if (hr != 0 || hbm == IntPtr.Zero) return null;
-                try { return HBitmapToSource(hbm); }
+                try { return convert(hbm); }
                 finally { DeleteObject(hbm); }
             }
             finally { Marshal.ReleaseComObject(factory); }
@@ -95,6 +97,33 @@ internal static class ShellIcons
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Une grande icône carrée 32 bits réduite directement à <paramref name="size"/> px, sans copie intermédiaire
+    /// en pleine taille (un seul espace de travail réutilisé) : beaucoup moins de mémoire au chargement des applis.
+    /// Null si l'image n'est pas de ce type (on passe alors par le chemin habituel).
+    /// </summary>
+    private static ImageSource? ShrinkBits(IntPtr hbm, int size)
+    {
+        if (GetObject(hbm, Marshal.SizeOf<DIBSECTION>(), out var ds) == 0) return null;
+        var bm = ds.dsBm;
+        if (bm.bmBits == IntPtr.Zero || bm.bmBitsPixel != 32 || bm.bmWidth != bm.bmHeight || bm.bmWidthBytes != bm.bmWidth * 4) return null;
+        int w = bm.bmWidth, stride = bm.bmWidthBytes;
+        if (w <= size) return null;
+        var buf = System.Buffers.ArrayPool<byte>.Shared.Rent(stride * w);
+        try
+        {
+            // Image stockée de bas en haut : on la remet à l'endroit en copiant
+            bool flip = ds.dsBmih.biHeight > 0;
+            for (int y = 0; y < w; y++)
+                Marshal.Copy(bm.bmBits + y * stride, buf, (flip ? w - 1 - y : y) * stride, stride);
+            var small = Services.IconScale.Resize(buf, w, size);
+            var bmp = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, small, size * 4);
+            bmp.Freeze();
+            return bmp;
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buf); }
     }
 
     /// <summary>Convertit un HBITMAP 32 bits en gardant la transparence.</summary>

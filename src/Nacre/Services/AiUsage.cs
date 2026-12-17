@@ -77,6 +77,9 @@ public static class AiUsage
 
     private static readonly Dictionary<string, FileState> _files = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object _lock = new();
+    /// <summary>Le morceau de ligne en attente (réutilisé d'une lecture à l'autre) ; au-delà de MaxLine, la ligne est sautée.</summary>
+    private static MemoryStream _pending = new();
+    private const int MaxLine = 2 * 1024 * 1024;
 
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -92,7 +95,7 @@ public static class AiUsage
         return ReadLogs(Path.Combine(root, "sessions"), "*.jsonl", ParseCodexLine, "Aucun journal de Codex sur ce PC.");
     }
 
-    private static UsageReport ReadLogs(string dir, string pattern, Action<string, FileState> parse, string missing)
+    private static UsageReport ReadLogs(string dir, string pattern, Action<ReadOnlyMemory<byte>, FileState> parse, string missing)
     {
         var report = new UsageReport();
         if (!Directory.Exists(dir)) { report.Error = missing; return report; }
@@ -109,29 +112,48 @@ public static class AiUsage
                     if (info.Length < st.Offset) { _files[f] = st = new FileState(); } // fichier réécrit
                     if (info.Length > st.Offset)
                     {
-                        // Par morceaux de 256 Ko (peu de mémoire même pour de gros journaux) ;
-                        // seulement les lignes complètes : la dernière est peut-être en cours d'écriture
+                        // Par petits morceaux réutilisés (rien de gros en mémoire, même pour d'énormes journaux) ;
+                        // seulement les lignes complètes : la dernière est peut-être en cours d'écriture.
+                        // Les lignes géantes (images, gros fichiers lus) sont sautées : les comptes de tokens sont dans des lignes courtes.
                         using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
                         fs.Position = st.Offset;
-                        var buf = new byte[256 * 1024];
-                        var pending = new MemoryStream();
-                        int n;
-                        while ((n = fs.Read(buf, 0, buf.Length)) > 0)
+                        var buf = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+                        try
                         {
-                            int start = 0;
-                            for (int i = 0; i < n; i++)
+                            _pending.SetLength(0);
+                            long lineBytes = 0;
+                            bool tooLong = false;
+                            int n;
+                            while ((n = fs.Read(buf, 0, 64 * 1024)) > 0)
                             {
-                                if (buf[i] != (byte)'\n') continue;
-                                ReadOnlySpan<byte> line = buf.AsSpan(start, i - start);
-                                if (pending.Length > 0) { pending.Write(line); line = pending.GetBuffer().AsSpan(0, (int)pending.Length); }
-                                if (line.IndexOf("_tokens"u8) >= 0) parse(Encoding.UTF8.GetString(line), st);
-                                st.Offset += line.Length + 1;
-                                pending.SetLength(0);
-                                start = i + 1;
+                                int start = 0;
+                                for (int i = 0; i < n; i++)
+                                {
+                                    if (buf[i] != (byte)'\n') continue;
+                                    if (!tooLong)
+                                    {
+                                        var line = new ReadOnlyMemory<byte>(buf, start, i - start);
+                                        if (_pending.Length > 0) { _pending.Write(line.Span); line = new ReadOnlyMemory<byte>(_pending.GetBuffer(), 0, (int)_pending.Length); }
+                                        // Lu directement depuis les octets (pas de copie en texte)
+                                        if (line.Span.IndexOf("_tokens"u8) >= 0) parse(line, st);
+                                    }
+                                    st.Offset += lineBytes + (i - start) + 1;
+                                    lineBytes = 0; tooLong = false;
+                                    _pending.SetLength(0);
+                                    start = i + 1;
+                                }
+                                if (start < n)
+                                {
+                                    int rest = n - start;
+                                    lineBytes += rest;
+                                    if (!tooLong && _pending.Length + rest > MaxLine) { tooLong = true; _pending.SetLength(0); }
+                                    if (!tooLong) _pending.Write(buf, start, rest);
+                                }
                             }
-                            if (start < n) pending.Write(buf, start, n - start);
-                            if (pending.Length > 64 * 1024 * 1024) break; // ligne anormale : on abandonne ce fichier
                         }
+                        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buf); }
+                        // Une ligne en cours d'écriture devenue géante : on ne la garde pas en mémoire
+                        if (_pending.Capacity > 2 * MaxLine) _pending = new MemoryStream();
                     }
                     foreach (var (d, t) in st.Days) { var cur = report.Day(d); cur.Add(t); report.Days[d] = cur; }
                     foreach (var (m, n) in st.Models) report.Models[m] = report.Models.GetValueOrDefault(m) + n;
@@ -149,7 +171,7 @@ public static class AiUsage
             ? t.ToLocalTime().Date : null;
 
     /// <summary>Une réponse de Claude dans un journal de Claude Code (comptée une seule fois, même si elle est découpée).</summary>
-    private static void ParseClaudeLine(string line, FileState st)
+    private static void ParseClaudeLine(ReadOnlyMemory<byte> line, FileState st)
     {
         try
         {
@@ -175,7 +197,7 @@ public static class AiUsage
     }
 
     /// <summary>Un relevé « token_count » d'un journal de Codex (les tokens du dernier échange).</summary>
-    private static void ParseCodexLine(string line, FileState st)
+    private static void ParseCodexLine(ReadOnlyMemory<byte> line, FileState st)
     {
         try
         {

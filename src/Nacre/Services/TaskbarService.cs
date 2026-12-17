@@ -33,17 +33,19 @@ public sealed class TaskbarService
         return sb.ToString();
     }
 
+    /// <summary>Les barres de Windows, cherchées directement par leur nom de classe (bien moins coûteux que de passer toutes les fenêtres en revue).</summary>
     private static List<IntPtr> AllTaskbars()
     {
         var list = new List<IntPtr>();
-        EnumWindows((h, _) =>
+        foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
         {
-            var cls = ClassOf(h);
-            if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return true;
-            GetWindowThreadProcessId(h, out uint pid);
-            if (pid != OwnPid) list.Add(h);
-            return true;
-        }, IntPtr.Zero);
+            IntPtr h = IntPtr.Zero;
+            while ((h = FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero)
+            {
+                GetWindowThreadProcessId(h, out uint pid);
+                if (pid != OwnPid) list.Add(h);
+            }
+        }
         return list;
     }
 

@@ -27,7 +27,9 @@ public partial class BarWindow : Window
     public static double DockSlot => IconSize + 18;
     public static double DockHeight => IconSize + 38;
     /// <summary>Place réservée en bas de l'écran (les fenêtres agrandies s'arrêtent au-dessus).</summary>
-    public static double Reserve => AutoHide ? 0 : Band;
+    public static double Reserve => AutoHide ? 0 : Band + (IsBarMode ? BarGap : 0);
+    /// <summary>Mode Barre : un petit espace entre la barre et les fenêtres agrandies, pour bien les séparer.</summary>
+    private const double BarGap = 6;
     /// <summary>Hauteur de la bande du dock (sa fenêtre), qu'elle soit réservée ou non. En mode Barre : la barre et sa marge.</summary>
     public static double Band => IsBarMode ? BarBand : DockHeight + DockBottom + 10;
     /// <summary>Place que la barre ou le dock prend en bas de l'écran sans être réservée (masquage auto) : à laisser libre en bas. 0 si la barre est en haut.</summary>
