@@ -96,8 +96,9 @@ internal sealed class BarEditor
         _shadow = new Border
         {
             IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255)),
-            BorderThickness = new Thickness(1.5),
+            // La place où l'élément tombera : un voile léger cerclé de la couleur du thème
+            Background = new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
         };
         _shadow.SetResourceReference(Border.BorderBrushProperty, "Accent");
         Panel.SetZIndex(_shadow, 20);
@@ -481,55 +482,64 @@ internal sealed class BarEditor
         // Pas de bulles d'aide pendant l'édition (elles cachent les menus et l'ombre)
         foreach (var (_, host) in hosts) NoTips(host);
 
-        var line = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255));
-        line.Freeze();
-        for (int k = 0; k <= cells; k++)
+        // La grille : un petit point discret à chaque case libre (rien sous les éléments posés), un peu plus marqué toutes les 4 cases
+        var taken = hosts.Where(x => x.Item.Type != BarTypes.Flex && x.Host.Visibility == Visibility.Visible && x.Host.Width > 0 && !double.IsNaN(Canvas.GetLeft(x.Host)))
+                         .Select(x => (L: Canvas.GetLeft(x.Host), R: Canvas.GetLeft(x.Host) + x.Host.Width)).ToList();
+        var dot = new SolidColorBrush(Color.FromArgb(0x2E, 255, 255, 255));
+        var dotStrong = new SolidColorBrush(Color.FromArgb(0x55, 255, 255, 255));
+        dot.Freeze(); dotStrong.Freeze();
+        for (int k = 0; k < cells; k++)
         {
-            var r = new Rectangle { Width = 1, Height = h, Fill = line, IsHitTestVisible = false };
-            Canvas.SetLeft(r, Math.Min(k * cell, cells * cell - 1));
-            Canvas.SetTop(r, 0);
-            Panel.SetZIndex(r, -1);
-            Add(r);
+            double cx = (k + 0.5) * cell;
+            if (taken.Any(t => cx > t.L && cx < t.R)) continue;
+            bool strong = k % 4 == 0;
+            double d = strong ? 3 : 2;
+            var e = new Ellipse { Width = d, Height = d, Fill = strong ? dotStrong : dot, IsHitTestVisible = false };
+            Canvas.SetLeft(e, cx - d / 2);
+            Canvas.SetTop(e, h / 2 - d / 2);
+            Panel.SetZIndex(e, -1);
+            Add(e);
         }
 
-        var outline = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255));
+        var soft = new SolidColorBrush(Color.FromArgb(0x10, 255, 255, 255));
+        var dashed = new SolidColorBrush(Color.FromArgb(0x4D, 255, 255, 255));
+        soft.Freeze(); dashed.Freeze();
         foreach (var (item, host) in hosts)
         {
             double left = Canvas.GetLeft(host);
             if (double.IsNaN(left)) continue;
             if (item.Type == BarTypes.Flex)
             {
-                // Un espace flexible : une petite marque verticale à sa place
+                // Un espace flexible : un fin trait discret à sa place
                 var flex = new Border
                 {
-                    Width = 4, Height = h * 0.7, CornerRadius = new CornerRadius(2), IsHitTestVisible = false,
-                    Background = new SolidColorBrush(Color.FromArgb(0x80, 255, 255, 255)),
+                    Width = 2, Height = h * 0.5, CornerRadius = new CornerRadius(1), IsHitTestVisible = false,
+                    Background = dashed,
                 };
-                Canvas.SetLeft(flex, left - 2);
-                Canvas.SetTop(flex, h * 0.15);
+                Canvas.SetLeft(flex, left - 1);
+                Canvas.SetTop(flex, h * 0.25);
                 Panel.SetZIndex(flex, 10);
                 Add(flex);
                 continue;
             }
             if (host.Visibility != Visibility.Visible || host.Width <= 0) continue;
-            var box = new Border
-            {
-                Width = Math.Max(2, host.Width - 2), Height = h - 2, IsHitTestVisible = false,
-                CornerRadius = new CornerRadius(6 * Glass.Roundness), BorderBrush = outline, BorderThickness = new Thickness(1),
-                Background = new SolidColorBrush(Color.FromArgb(0x0A, 255, 255, 255)),
-            };
-            // Une place sans contenu (mini-widget pas encore affiché, liste vide) : son icône et son nom
+            // Chaque élément : un léger voile arrondi, sans contour (le contour en pointillés est gardé pour les places vides)
             bool empty = !Filled(host) && item.Type is BarTypes.Widget or BarTypes.Pinned or BarTypes.Running;
+            double radius = Math.Min((h - 6) / 2, 8 * Glass.Roundness);
+            var box = new Grid { Width = Math.Max(2, host.Width - 4), Height = h - 6, IsHitTestVisible = false };
+            box.Children.Add(empty
+                ? new Rectangle { RadiusX = radius, RadiusY = radius, Stroke = dashed, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 3 } }
+                : new Rectangle { RadiusX = radius, RadiusY = radius, Fill = soft });
             if (empty)
             {
                 var label = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 label.Children.Add(new TextBlock { Text = GlyphOf(item), FontFamily = (FontFamily)Application.Current.Resources["IconFont"], FontSize = 13, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center });
                 if (host.Width >= 3 * cell)
                     label.Children.Add(new TextBlock { Text = NameOf(item), FontSize = 11, Foreground = Dim, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-                box.Child = label;
+                box.Children.Add(label);
             }
-            Canvas.SetLeft(box, left + 1);
-            Canvas.SetTop(box, 1);
+            Canvas.SetLeft(box, left + 2);
+            Canvas.SetTop(box, 3);
             Panel.SetZIndex(box, 5);
             Add(box);
 
@@ -537,11 +547,11 @@ internal sealed class BarEditor
             {
                 var grip = new Border
                 {
-                    Width = 4, Height = cell, CornerRadius = new CornerRadius(2), IsHitTestVisible = false,
-                    Background = new SolidColorBrush(Color.FromArgb(0xB3, 255, 255, 255)),
+                    Width = 3, Height = cell * 0.7, CornerRadius = new CornerRadius(1.5), IsHitTestVisible = false,
+                    Background = new SolidColorBrush(Color.FromArgb(0x8C, 255, 255, 255)),
                 };
                 Canvas.SetLeft(grip, left + host.Width - 6);
-                Canvas.SetTop(grip, (h - cell) / 2);
+                Canvas.SetTop(grip, (h - cell * 0.7) / 2);
                 Panel.SetZIndex(grip, 10);
                 Add(grip);
             }
