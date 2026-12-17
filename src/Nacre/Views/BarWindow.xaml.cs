@@ -55,7 +55,7 @@ public partial class BarWindow : Window
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
-        foreach (var s in new[] { LeftShadow, RightShadow, ShellShadow }) Glass.HollowShadow(s);
+        foreach (var s in new[] { LeftShadow, RightShadow, ShellShadow, BarShadow }) Glass.HollowShadow(s);
         BuildCorners();
         InitAutoHide();
         ApplyTheme();
@@ -102,7 +102,13 @@ public partial class BarWindow : Window
         // Dock ou barre : l'un ou l'autre s'affiche (les réglages des deux restent gardés)
         ApplyBarTheme();
         // La place réservée ne change que si la taille, le style ou la position changent (les fenêtres se replacent alors)
-        if (_hwnd != IntPtr.Zero && (Math.Abs(Reserve - _lastReserve) > 0.5 || PlaceKey != _lastPlace)) SetAppBarPos();
+        if (_hwnd != IntPtr.Zero && (Math.Abs(Reserve - _lastReserve) > 0.5 || PlaceKey != _lastPlace))
+        {
+            bool moved = PlaceKey != _lastPlace;
+            SetAppBarPos();
+            // Style, position ou taille changés : la barre (ou le dock) revient tout de suite à sa nouvelle place
+            if (moved) Reveal(instant: true);
+        }
         _targetWidth = -1;
         if (IsLoaded) ResizeShell();
     }
@@ -326,6 +332,7 @@ public partial class BarWindow : Window
     {
         if (EntryOf(sender) is not DockEntry entry || !entry.IsNew) return;
         entry.IsNew = false;
+        if (IsBarMode) return; // dans la barre, pas de rebond (l'icône sortirait de la barre)
         if (DockFx.Transforms(sender) is not var (scale, _)) return;
         var pop = new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(560)) { EasingFunction = new SpringEase { Damping = 6.5, Frequency = 12 } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
@@ -366,7 +373,7 @@ public partial class BarWindow : Window
         if (d.Windows.Count == 0)
         {
             // Pas ouverte : on la lance (l'icône saute, comme sur macOS)
-            DockFx.Bounce(sender);
+            if (!IsBarMode) DockFx.Bounce(sender);
             LaunchNew(d);
             return;
         }

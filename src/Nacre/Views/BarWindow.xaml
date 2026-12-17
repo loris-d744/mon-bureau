@@ -56,7 +56,7 @@
             <Button x:Name="btn" Style="{StaticResource Flat}" Width="{DynamicResource BarSlot}" Height="{DynamicResource BarButtonHeight}" Click="DockIcon_Click" Loaded="DockIcon_Loaded"
                     MouseEnter="DockIcon_MouseEnter" MouseLeave="DockIcon_MouseLeave"
                     PreviewMouseDown="DockIcon_MiddleDown" PreviewMouseUp="DockIcon_MiddleUp" ContextMenuOpening="DockIcon_MenuOpening"
-                    ToolTip="{Binding Name}" ToolTipService.Placement="Top" ToolTipService.InitialShowDelay="250">
+                    ToolTip="{Binding Name}" ToolTipService.Placement="{DynamicResource BarTipPlacement}" ToolTipService.InitialShowDelay="250">
                 <Button.ContextMenu>
                     <ContextMenu Placement="Top"/>
                 </Button.ContextMenu>

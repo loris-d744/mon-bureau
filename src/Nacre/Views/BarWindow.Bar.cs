@@ -65,6 +65,8 @@ public partial class BarWindow
             // La barre glisse comme le dock (même masquage automatique)
             BarRoot.RenderTransform = _slide;
             if (switching) Reveal(instant: true);
+            // Les petits docks ne sont plus là : rien à surveiller pour eux
+            _leftState.Covered = _rightState.Covered = false;
             if (bar) RebuildBar();
             else ClearBar();
         }
@@ -83,6 +85,7 @@ public partial class BarWindow
         res["BarLabelVisibility"] = labels ? Visibility.Visible : Visibility.Collapsed;
         res["BarRunAlign"] = labels ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         res["BarRunMargin"] = labels ? new Thickness(8, 0, 0, 0) : new Thickness(0);
+        res["BarTipPlacement"] = top ? System.Windows.Controls.Primitives.PlacementMode.Bottom : System.Windows.Controls.Primitives.PlacementMode.Top;
 
         BarRoot.Height = Theme.Current.BarHeight;
         BarRoot.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
@@ -91,10 +94,15 @@ public partial class BarWindow
         BarGlass.CornerRadius = floating ? Math.Min(Theme.Current.BarHeight / 2, 16) : 0;
         BarShadow.CornerRadius = new CornerRadius(BarGlass.CornerRadius * Glass.Roundness);
         BarShadow.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
+        // Rien de peint ne dépasse le bord intérieur de la barre : l'ombre ne déborde que vers le bord de l'écran et sur les côtés,
+        // dans la bande réservée (sinon ses pixels, même presque transparents, prendraient les clics des fenêtres agrandies)
+        double hb = Theme.Current.BarHeight;
+        BarRoot.Clip = new RectangleGeometry(top ? new Rect(-2000, -(m + 2000), 100000, m + 2000 + hb) : new Rect(-2000, 0, 100000, hb + m + 2000));
+        _clockKey = null;
 
         _elements.ApplySize(BarIcon, Glass.Roundness, _barElements.Contains);
         foreach (var p in _barParts) FitPart(p);
-        if (_barMore != null) { _barMore.Width = cell; _barMore.Height = h; }
+        if (_barMore != null) { _barMore.Width = cell; _barMore.Height = h; ToolTipService.SetPlacement(_barMore, (System.Windows.Controls.Primitives.PlacementMode)res["BarTipPlacement"]); }
         LayoutBar();
     }
 
@@ -257,14 +265,25 @@ public partial class BarWindow
             case BarTypes.Clock:
                 var part = _barParts.FirstOrDefault(p => p.Item == i);
                 if (part?.Element is not FrameworkElement el) return i.Span;
+                // On ne remesure que si le texte de l'heure ou la taille des cases a changé (pas à chaque tour de 400 ms)
+                string key = ClockKey(el) + "|" + Cell + "|" + i.Span;
+                if (key == _clockKey) return _clockSpan;
                 el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                return Math.Max(i.Span, (int)Math.Ceiling((el.DesiredSize.Width + 4) / Cell));
+                _clockKey = key;
+                return _clockSpan = Math.Max(i.Span, (int)Math.Ceiling((el.DesiredSize.Width + 4) / Cell));
             default:
                 // Un bouton masqué (la cloche quand elle est désactivée) ne prend pas de place
                 var own = _barParts.FirstOrDefault(p => p.Item == i)?.Element;
                 return own?.Visibility == Visibility.Collapsed ? 0 : Math.Max(1, i.Span);
         }
     }
+
+    private string? _clockKey;
+    private int _clockSpan;
+
+    /// <summary>Les textes affichés par l'heure (heure, date et si la date se voit).</summary>
+    private static string ClockKey(FrameworkElement el) =>
+        el is Button { Content: Border { Child: Panel p } } ? string.Join("|", p.Children.OfType<TextBlock>().Select(t => t.Text + t.Visibility)) : "";
 
     /// <summary>
     /// Pose chaque élément à sa case (<see cref="BarGrid.Arrange"/>). Appelé quand les fenêtres ouvertes changent
@@ -352,6 +371,7 @@ public partial class BarWindow
             Content = GlyphText("", 14), VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTipService.SetInitialShowDelay(b, 250);
+        ToolTipService.SetPlacement(b, BarOnTop ? System.Windows.Controls.Primitives.PlacementMode.Bottom : System.Windows.Controls.Primitives.PlacementMode.Top);
         b.Click += (_, _) => ToggleFlyout("more", () => (MoreBody(), null), b);
         return b;
     }

@@ -277,6 +277,8 @@ public sealed class ThemeSettings
     public bool BarLabels { get; set; }
     /// <summary>Les fenêtres d'une même appli partagent une seule icône dans la barre.</summary>
     public bool BarGroupWindows { get; set; } = true;
+    /// <summary>La barre se cache quand une fenêtre passe dessous (comme le dock). Par défaut toujours visible, comme Windows.</summary>
+    public bool BarAutoHide { get; set; }
 
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

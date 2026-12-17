@@ -69,6 +69,17 @@ public static class SelfTests
             if (a.Places.Any(p => p.Start + p.Span > 40)) return "une place dépasse 40";
             return Overlap(a.Places, out var d) ? d : null;
         });
+        yield return Check("Arrange_Overflow_Labels", () =>
+        {
+            // Fenêtres avec leur nom : 5 cases chacune, 10 fenêtres ; le bouton « plus » prend 1 case de plus
+            var items = new[] { It("A", "x", "left", 0, 6), It("R", BarTypes.Running, "center", 0, 0), It("C", "x", "right", 0, 6) };
+            var a = BarGrid.Arrange(items, i => i.Type == BarTypes.Running ? 5 * 10 : i.Span, 40, 5);
+            if (a.RunningShown >= 10 || a.RunningShown < 1) return "RunningShown = " + a.RunningShown;
+            if (a.Scale != 1) return "Scale = " + a.Scale;
+            if (P(a, "R").Span != a.RunningShown * 5 + 1) return $"R : {P(a, "R").Span} cases pour {a.RunningShown} fenêtres";
+            if (a.Places.Any(p => p.Start + p.Span > 40)) return "une place dépasse 40";
+            return Overlap(a.Places, out var d) ? d : null;
+        });
         yield return Check("Arrange_Overflow_Scale", () =>
         {
             var items = new[] { It("A", "x", "left", 0, 20), It("B", "x", "center", 0, 20), It("C", "x", "right", 0, 20) };

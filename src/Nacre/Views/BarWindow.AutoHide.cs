@@ -14,7 +14,8 @@ namespace Nacre.Views;
 /// </summary>
 public partial class BarWindow
 {
-    public static bool AutoHide => Theme.Current.AutoHideDock;
+    /// <summary>Masquage automatique : celui du dock, ou celui de la barre en mode Barre (toujours visible par défaut).</summary>
+    public static bool AutoHide => IsBarMode ? Theme.Current.BarAutoHide : Theme.Current.AutoHideDock;
 
     private readonly TranslateTransform _slide = new();
     private readonly DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
@@ -102,7 +103,7 @@ public partial class BarWindow
             if (GetCursorPos(out var cur)) WatchCorners(cur);
         }
         // Économie : on ne surveille le bas de l'écran souvent que quand un dock peut se cacher
-        bool cornersHidable = _leftState.Covered || _rightState.Covered;
+        bool cornersHidable = !IsBarMode && (_leftState.Covered || _rightState.Covered);
         // En plein écran (jeu, vidéo) on regarde moins souvent : le jeu garde toute la puissance
         var wanted = TimeSpan.FromMilliseconds(FullScreenApp ? 150 : AutoHide && _covered || cornersHidable ? 50 : 200);
         if (_edgeTimer.Interval != wanted) _edgeTimer.Interval = wanted;
