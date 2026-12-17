@@ -176,26 +176,29 @@ public static class BarGrid
 
         // Gauche : ce qui suit un espace flexible est collé au centre
         int flexL = left.FindIndex(i => i.Type == BarTypes.Flex);
+        int flexR = right.FindIndex(i => i.Type == BarTypes.Flex);
+        // Sans centre, deux espaces flexibles (gauche et droite) se partagent le vide à parts égales : jamais de chevauchement
+        int mid = (wL + (t - wR)) / 2;
+        bool shared = !cFull && flexL >= 0 && flexR >= 0;
         if (flexL < 0) Stack(left, 0);
         else
         {
             int e1 = Stack(left.Take(flexL + 1).ToList(), 0);
             var after = left.Skip(flexL + 1).ToList();
-            int limit = cFull ? cs - pad : (wR > 0 ? t - wR - pad : t);
+            int limit = cFull ? cs - pad : shared ? mid : (wR > 0 ? t - wR - pad : t);
             Stack(after, Math.Max(e1, limit - Sum(after)));
         }
 
         Stack(center, cs);
 
         // Droite : ce qui précède un espace flexible est collé au centre
-        int flexR = right.FindIndex(i => i.Type == BarTypes.Flex);
         if (flexR < 0) Stack(right, t - wR);
         else
         {
             var before = right.Take(flexR + 1).ToList();
             var after = right.Skip(flexR + 1).ToList();
             int wa = Sum(after), wb = Sum(before);
-            int centerEnd = cFull ? cs + wC + pad : (wL > 0 ? wL + pad : 0);
+            int centerEnd = cFull ? cs + wC + pad : shared ? mid : (wL > 0 ? wL + pad : 0);
             int beforeStart = Math.Max(0, Math.Min(centerEnd, t - wa - wb));
             Stack(before, beforeStart);
             Stack(after, t - wa);
@@ -226,12 +229,13 @@ public static class BarGrid
         else if (group.Count > 0) prevEnd = at[group[0].Id].Start - group[0].Gap;
         else prevEnd = anchor == "left" ? 0 : cell;
         int gap = Math.Max(0, cell - prevEnd);
+        int start = prevEnd + gap;   // le dépôt dans l'élément précédent est repoussé juste après lui
 
         int delta = 0;
         if (index < group.Count && moving != null)
         {
             var next = group[index];
-            int newGap = Math.Max(0, at[next.Id].Start - (cell + Math.Max(0, spanOf(moving))));
+            int newGap = Math.Max(0, at[next.Id].Start - (start + Math.Max(0, spanOf(moving))));
             delta = newGap - next.Gap;
         }
         return (anchor, index, gap, delta);

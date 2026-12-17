@@ -80,6 +80,7 @@ public static class SelfTests
         yield return Check("Arrange_SmallScreen_NoOverlap", () =>
         {
             var a = BarGrid.Arrange(BarLayout.Default(), Spans(), 26);
+            if (a.RunningShown >= 4) return "pas de regroupement : " + a.RunningShown;
             if (Overlap(a.Places, out var d)) return d;
             double max = 26 / a.Scale + 0.0001;
             return a.Places.Any(p => p.Start < 0 || p.Start + p.Span > max) ? "une place sort de [0, " + max + "]" : null;
@@ -89,6 +90,35 @@ public static class SelfTests
             var items = new[] { It("A", "x", "left"), It("B", "x", "left", 4), It("C", "x", "left") };
             var r = BarGrid.DropAt(items, "C", 3, Spans(), 40);
             return Eq(r.anchor, "left", "ancre") ?? Eq(r.index, 1, "rang") ?? Eq(r.gap, 1, "écart") ?? Eq(r.nextGapDelta, -3, "delta");
+        });
+        yield return Check("DropAt_InsidePrevious", () =>
+        {
+            var items = new[] { It("A", "x", "left", 0, 10), It("B", "x", "left", 0, 2), It("C", "x", "left") };
+            var r = BarGrid.DropAt(items, "C", 5, Spans(), 40);
+            return Eq(r.index, 1, "rang") ?? Eq(r.gap, 0, "écart") ?? (r.nextGapDelta <= 0 ? null : "delta = " + r.nextGapDelta);
+        });
+        yield return Check("DropAt_RightAnchor_FreeSpace", () =>
+        {
+            var x = It("X", "x", "right", 4);
+            var items = new[] { x, It("C", "x", "right") };
+            var r = BarGrid.DropAt(items, "C", 35, Spans(), 40);
+            var e = Eq(r.anchor, "right", "ancre") ?? Eq(r.gap, 1, "écart") ?? Eq(r.nextGapDelta, -3, "delta");
+            if (e != null) return e;
+            var c = It("C", "x", "right", r.gap);
+            x.Gap += r.nextGapDelta;
+            var a = BarGrid.Arrange(new[] { c, x }, Spans(), 40);
+            return Eq(P(a, "C").Start, 35, "C") ?? Eq(P(a, "X").Start, 38, "X");
+        });
+        yield return Check("Arrange_FlexBothSides_NoOverlap", () =>
+        {
+            var items = new[]
+            {
+                It("A", "x", "left"), It("F1", BarTypes.Flex, "left", 0, 0), It("B", "x", "left"),
+                It("C", "x", "right", 0, 30), It("F2", BarTypes.Flex, "right", 0, 0), It("D", "x", "right"),
+            };
+            var a = BarGrid.Arrange(items, Spans(), 40);
+            if (Overlap(a.Places, out var d)) return d;
+            return P(a, "B").Start + 2 <= P(a, "C").Start ? null : "B dépasse C";
         });
         yield return Check("DropAt_RightThird", () =>
         {
