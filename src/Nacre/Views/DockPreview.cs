@@ -166,7 +166,7 @@ public sealed class DockPreview
                 if (DwmRegisterThumbnail(_hwnd, Source, out _thumb) == 0) { Update(); _fade.Start(); }
             };
             // Apparition en douceur (l'image passe de transparente à opaque)
-            _fade.Tick += (_, _) => { _alpha = Math.Min(255, _alpha + 40); Update(); if (_alpha >= 255) _fade.Stop(); };
+            _fade.Tick += (_, _) => { _alpha = Math.Min(255, _alpha + (Nacre.Services.Theme.NoAnimation ? 255 : 40)); Update(); if (_alpha >= 255) _fade.Stop(); };
             SizeChanged += (_, _) => Update();
             MouseLeftButtonUp += (_, _) => { WindowTracker.Restore(Source); Picked?.Invoke(); };
             MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { WindowTracker.Close(Source); Shut?.Invoke(); } };

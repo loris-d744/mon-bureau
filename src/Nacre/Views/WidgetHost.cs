@@ -215,6 +215,7 @@ public sealed class WidgetHost : Grid
         _tweenTo = target;
         _tweenDone = done;
         if (_tweenFrom == target) { done?.Invoke(); return; }
+        if (Services.Theme.NoAnimation) { Config.W = target.Width; Config.H = target.Height; ApplySize(); done?.Invoke(); return; }
         _tween = Stopwatch.StartNew();
         CompositionTarget.Rendering += OnTweenFrame;
     }
@@ -222,10 +223,10 @@ public sealed class WidgetHost : Grid
     private void OnTweenFrame(object? sender, EventArgs e)
     {
         if (_tween == null) return;
-        const double ms = 320;
+        double ms = Services.Theme.Ms(320).TotalMilliseconds;
         double t = Math.Min(1, _tween.Elapsed.TotalMilliseconds / ms);
         // Sortie douce avec un très léger rebond
-        double k = 1 + 2.2 * Math.Pow(t - 1, 3) + 1.2 * Math.Pow(t - 1, 2);
+        double k = Services.Theme.NoSpring ? 1 - Math.Pow(1 - t, 3) : 1 + 2.2 * Math.Pow(t - 1, 3) + 1.2 * Math.Pow(t - 1, 2);
         Config.W = Math.Round(_tweenFrom.Width + (_tweenTo.Width - _tweenFrom.Width) * k, 1);
         Config.H = Math.Round(_tweenFrom.Height + (_tweenTo.Height - _tweenFrom.Height) * k, 1);
         if (t >= 1) { Config.W = _tweenTo.Width; Config.H = _tweenTo.Height; }

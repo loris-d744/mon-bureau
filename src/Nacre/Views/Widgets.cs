@@ -814,8 +814,8 @@ public sealed class NoteWidget : Widget
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 17,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brushes.White,
             CaretBrush = Brushes.White, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            FontFamily = (FontFamily)Application.Current.Resources["UiFont"],
         };
+        _box.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         hint.Visibility = _box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _box.TextChanged += (_, _) =>
         {

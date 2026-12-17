@@ -44,7 +44,7 @@ public sealed class SearchWindow : Window
         Width = W;
         SizeToContent = SizeToContent.Height;
         Background = Brushes.Transparent;
-        FontFamily = (FontFamily)FindResource("UiFont");
+        SetResourceReference(FontFamilyProperty, "UiFont");
         Foreground = (Brush)FindResource("TextMain");
         WindowStartupLocation = WindowStartupLocation.Manual;
 

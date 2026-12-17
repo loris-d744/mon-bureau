@@ -282,7 +282,7 @@ internal sealed class BarEditor
         _paletteFrame = new Grid { Margin = new Thickness(Pad), Children = { shadow, glass } };
         _palette = new Popup
         {
-            AllowsTransparency = true, StaysOpen = true, PopupAnimation = PopupAnimation.Fade,
+            AllowsTransparency = true, StaysOpen = true, PopupAnimation = Services.Theme.Flyout,
             Placement = PlacementMode.Absolute, PlacementTarget = _bar, Child = _paletteFrame,
         };
         _paletteFrame.SizeChanged += (_, _) => PlacePalette();

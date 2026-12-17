@@ -17,6 +17,8 @@ public static class Theme
     public static string Animations => Current.Animations;
     /// <summary>Une durée d'animation selon le réglage : telle quelle, raccourcie (fondus courts) ou quasi nulle (rien ne bouge).</summary>
     public static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(Current.Animations switch { "none" => 1, "reduced" => Math.Min(ms, 160), _ => ms });
+    /// <summary>Ouverture des volets : en fondu, ou d'un coup si les animations sont coupées.</summary>
+    public static System.Windows.Controls.Primitives.PopupAnimation Flyout => NoAnimation ? System.Windows.Controls.Primitives.PopupAnimation.None : System.Windows.Controls.Primitives.PopupAnimation.Fade;
     /// <summary>Plus aucun ressort ni rebond (réduit ou aucune animation).</summary>
     public static bool NoSpring => Current.Animations != "normal";
     /// <summary>Aucune animation : tout change d'un coup.</summary>
@@ -68,8 +70,10 @@ public static class Theme
     {
         if (name == _font) return;
         _font = name;
-        var family = name.Equals("Segoe UI", StringComparison.OrdinalIgnoreCase) ? "Segoe UI Variable Display, Segoe UI" : name + ", Segoe UI";
-        Application.Current.Resources["UiFont"] = new FontFamily(family);
+        const string Default = "Segoe UI Variable Display, Segoe UI";
+        var family = name.Equals("Segoe UI", StringComparison.OrdinalIgnoreCase) ? Default : name + ", Segoe UI";
+        try { Application.Current.Resources["UiFont"] = new FontFamily(family); }
+        catch { Application.Current.Resources["UiFont"] = new FontFamily(Default); } // nom de police illisible : police habituelle
     }
 
     /// <summary>

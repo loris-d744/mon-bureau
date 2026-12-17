@@ -213,13 +213,13 @@ public partial class DesktopWindow
         Shell.BeginAnimation(HeightProperty, new DoubleAnimation(h, time)
         {
             EasingFunction = ease,
-            BeginTime = TimeSpan.FromMilliseconds(expanding ? 40 : 0),
+            BeginTime = Services.Theme.Ms(expanding ? 40 : 0),
         });
     }
 
     private static void Fade(UIElement el, double to, int ms, int delay = 0, Action? then = null)
     {
-        var a = new DoubleAnimation(to, Services.Theme.Ms(ms)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var a = new DoubleAnimation(to, Services.Theme.Ms(ms)) { BeginTime = Services.Theme.Ms(delay) };
         if (then != null) a.Completed += (_, _) => then();
         el.BeginAnimation(OpacityProperty, a);
     }

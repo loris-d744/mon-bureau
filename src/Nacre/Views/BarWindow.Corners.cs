@@ -137,7 +137,7 @@ public partial class BarWindow
         bool inCorner = anchor == null || anchor.IsDescendantOf(LeftDock) || anchor.IsDescendantOf(RightDock);
         var p = new Popup
         {
-            AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.Fade,
+            AllowsTransparency = true, StaysOpen = false, PopupAnimation = Services.Theme.Flyout,
             // Position calculée à l'écran : le petit dock est réduit, un décalage relatif serait réduit avec lui
             Placement = PlacementMode.Absolute, Child = frame,
         };

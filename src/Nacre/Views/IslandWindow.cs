@@ -136,7 +136,7 @@ public sealed class IslandWindow : Window
         var t = Services.Theme.Ms(560);
         _shell.BeginAnimation(WidthProperty, new DoubleAnimation(_target.Width, t) { EasingFunction = spring });
         _shell.BeginAnimation(HeightProperty, new DoubleAnimation(_target.Height, t) { EasingFunction = spring });
-        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(220)) { BeginTime = TimeSpan.FromMilliseconds(140) });
+        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Services.Theme.Ms(220)) { BeginTime = Services.Theme.Ms(140) });
         Glass.Follow(620);
     }
 
@@ -537,7 +537,7 @@ public sealed class IslandWindow : Window
         };
         _picker = new Popup
         {
-            AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = anchor, PopupAnimation = PopupAnimation.Fade,
+            AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = anchor, PopupAnimation = Services.Theme.Flyout,
             Child = new Border
             {
                 CornerRadius = new CornerRadius(18), Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x1A, 0x1B, 0x22)),
