@@ -53,7 +53,7 @@ public sealed class ToastWindow : Window
         // Pas pendant un jeu ou une vidéo en plein écran
         if (App.Current.IsFullScreenAppRunning) return;
         Left = SystemParameters.PrimaryScreenWidth - Width;
-        Top = 0;
+        Top = BarWindow.TopInset; // sous la barre si elle est en haut
         while (_stack.Children.Count >= MaxShown) _stack.Children.RemoveAt(_stack.Children.Count - 1);
         var card = Card(n);
         _stack.Children.Insert(0, card);

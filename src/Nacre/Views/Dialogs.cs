@@ -37,9 +37,9 @@ public static class Ui
         {
             if (!e.HeightChanged || !w.IsLoaded) return;
             var area = SystemParameters.WorkArea;
-            double bottom = area.Bottom - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band) - 8;
+            double bottom = area.Bottom - BarWindow.ClearBottom - 8;
             double top = dragged ? w.Top : w.Top - (e.NewSize.Height - e.PreviousSize.Height) / 2;
-            w.Top = Math.Max(area.Top + 8, Math.Min(top, bottom - e.NewSize.Height));
+            w.Top = Math.Max(area.Top + BarWindow.ClearTop + 8, Math.Min(top, bottom - e.NewSize.Height));
         };
         w.KeyDown += (_, e) => { if (e.Key == Key.Escape) w.Close(); };
         return w;

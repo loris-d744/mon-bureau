@@ -111,9 +111,10 @@ public sealed class NotificationWindow : Window
         // Collé au coin en haut à droite de l'écran, même sur un écran ultra-large
         var area = SystemParameters.WorkArea;
         Width = PanelWidth + 2 * Pad;
-        Height = Math.Min(area.Height, 720 + 2 * Pad);
+        double inset = BarWindow.TopInset;
+        Height = Math.Min(area.Height - (BarWindow.Reserve > 0 ? 0 : inset), 720 + 2 * Pad);
         Left = SystemParameters.PrimaryScreenWidth - Width + Pad - 12;
-        Top = 0;
+        Top = inset; // sous la barre si elle est en haut
         _frame.MaxHeight = Height - 2 * Pad + Pad - 4;
         _frame.Margin = new Thickness(Pad, 14, Pad, Pad);
         Fill();

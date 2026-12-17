@@ -136,6 +136,7 @@ public sealed class SearchWindow : Window
         // En haut au centre, à un tiers de la hauteur, comme Spotlight
         Left = (SystemParameters.PrimaryScreenWidth - W) / 2;
         Top = SystemParameters.WorkArea.Top + SystemParameters.WorkArea.Height * 0.22;
+        Top = Math.Max(Top, BarWindow.TopInset + 12); // jamais sous la barre en haut (même cachée : elle ressort)
         Show();
         Activate();
         ForceForeground();

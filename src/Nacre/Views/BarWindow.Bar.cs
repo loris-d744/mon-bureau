@@ -18,7 +18,7 @@ public partial class BarWindow
 {
     /// <summary>Le style choisi est la barre façon Windows (sinon le dock).</summary>
     public static bool IsBarMode => Theme.Current.BarMode == "bar";
-    private static bool BarOnTop => Theme.Current.BarPosition == "top";
+    internal static bool BarOnTop => Theme.Current.BarPosition == "top";
     private static bool BarFloating => Theme.Current.BarShape == "floating";
     /// <summary>Taille d'une case de la grille : la moitié de la hauteur utile de la barre (4 px de marge en haut et en bas).</summary>
     public static double Cell => (Theme.Current.BarHeight - 8) / 2;
@@ -28,8 +28,12 @@ public partial class BarWindow
     private const double BarShadowRoom = 30;
     /// <summary>Largeur d'une fenêtre ouverte affichée avec son nom, en cases (environ 160 px).</summary>
     private static int LabelCells => Math.Clamp((int)Math.Round(160 / Cell), 5, 10);
-    /// <summary>Taille d'une icône dans la barre.</summary>
-    private static double BarIcon => Math.Round(Cell * 2 * 0.6);
+    /// <summary>Taille d'une icône dans la barre : le réglage, sans dépasser la hauteur utile moins 4 px.</summary>
+    private static double BarIcon => Math.Min(Theme.Current.BarIcon, 2 * Cell - 4);
+    /// <summary>Où s'ouvrent bulles d'aide et menus des boutons : au-dessus du dock ou de la barre en bas, dessous si la barre est en haut.</summary>
+    internal static System.Windows.Controls.Primitives.PlacementMode TipPlacement => IsBarMode && BarOnTop ? System.Windows.Controls.Primitives.PlacementMode.Bottom : System.Windows.Controls.Primitives.PlacementMode.Top;
+    /// <summary>Place prise en haut de l'écran par la barre (0 si elle est en bas ou si le style est le dock) : bulles, volet des notifications et recherche se posent dessous.</summary>
+    public static double TopInset => IsBarMode && BarOnTop ? BarBand : 0;
 
     /// <summary>Un élément posé sur la barre : son réglage, sa case (<c>host</c>) et le bouton partagé qu'elle contient.</summary>
     private sealed record BarPart(BarItem Item, Border Host, FrameworkElement? Element);
@@ -121,6 +125,10 @@ public partial class BarWindow
         BarGlass.CornerRadius = floating ? Math.Min(Theme.Current.BarHeight / 2, 16) : 0;
         BarShadow.CornerRadius = new CornerRadius(BarGlass.CornerRadius * Glass.Roundness);
         BarShadow.Visibility = floating ? Visibility.Visible : Visibility.Collapsed;
+        // Apparence propre de la barre : le fond, son opacité, sa couleur et son liseré (le dock et les volets gardent les leurs)
+        BarGlass.Fade = BarShadow.Opacity = Theme.Current.BarOpacity;
+        BarGlass.ExtraTint = Theme.Current.BarTint;
+        BarGlass.RimStyle = Theme.Current.BarBorder;
         // Rien de peint ne dépasse le bord intérieur de la barre : l'ombre ne déborde que vers le bord de l'écran et sur les côtés,
         // dans la bande réservée (sinon ses pixels, même presque transparents, prendraient les clics des fenêtres agrandies)
         double hb = Theme.Current.BarHeight;

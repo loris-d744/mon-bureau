@@ -287,5 +287,17 @@ public sealed class ThemeSettings
     /// <summary>La barre se cache quand une fenêtre passe dessous (comme le dock). Par défaut toujours visible, comme Windows.</summary>
     public bool BarAutoHide { get; set; }
 
+    // --- Apparence propre de la barre (le dock, les volets et les widgets ne changent pas) ---
+    private double _barOpacity = 1, _barTint, _barIcon = 28;
+    private string _barBorder = "thin";
+    /// <summary>Opacité du fond de la barre (0 à 1 ; 1 = comme les docks). 0 : barre invisible mais toujours cliquable.</summary>
+    public double BarOpacity { get => double.IsNaN(_barOpacity) ? 1 : Math.Clamp(_barOpacity, 0, 1); set => _barOpacity = value; }
+    /// <summary>Couleur du thème en plus dans la barre (0 à 1 ; 0 = comme les docks, 1 = bien colorée).</summary>
+    public double BarTint { get => double.IsNaN(_barTint) ? 0 : Math.Clamp(_barTint, 0, 1); set => _barTint = value; }
+    /// <summary>Liseré de la barre : « none » (aucun), « thin » (fin et lumineux, comme les docks) ou « accent » (couleur du thème).</summary>
+    public string BarBorder { get => _barBorder is "none" or "accent" ? _barBorder : "thin"; set => _barBorder = value; }
+    /// <summary>Taille des icônes dans la barre, en pixels (20 à 40). Ne change pas le dock.</summary>
+    public double BarIcon { get => double.IsNaN(_barIcon) ? 28 : Math.Clamp(_barIcon, 20, 40); set => _barIcon = value; }
+
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

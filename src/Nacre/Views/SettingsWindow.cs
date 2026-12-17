@@ -187,7 +187,7 @@ public static class SettingsWindow
         left.Children.Add(nav);
 
         // Hauteur fixe : la fenêtre ne change pas de taille d'un onglet à l'autre
-        double height = Math.Clamp(SystemParameters.WorkArea.Height - 220 - (BarWindow.Reserve > 0 ? 0 : BarWindow.Band), 380, 640);
+        double height = Math.Clamp(SystemParameters.WorkArea.Height - 220 - BarWindow.ClearTop - BarWindow.ClearBottom, 380, 640);
         var right = new DockPanel();
         var buttons = Ui.Buttons(cancel, save);
         DockPanel.SetDock(buttons, Dock.Bottom);
@@ -429,6 +429,12 @@ public static class SettingsWindow
         panel.Children.Add(TextChips("bargroup", new[] { ("Oui", "1"), ("Non", "0") }, t.BarGroupWindows ? "1" : "0", v => { t.BarGroupWindows = v == "1"; Preview(); }));
         panel.Children.Add(Ui.Label("Affichage de la barre"));
         panel.Children.Add(Chips("barhide", new[] { ("Se cache quand une fen\u00EAtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.BarAutoHide ? 1 : 0, v => { t.BarAutoHide = v > 0.5; Preview(); }));
+        panel.Children.Add(Section("Apparence de la barre"));
+        panel.Children.Add(SliderRow("Transparence", 0, 1, t.BarOpacity, Pct, v => { t.BarOpacity = v; Preview(); }));
+        panel.Children.Add(SliderRow("Couleur dans la barre", 0, 1, t.BarTint, Pct, v => { t.BarTint = v; Preview(); }));
+        panel.Children.Add(SliderRow("Taille des ic\u00F4nes", 20, 40, t.BarIcon, v => $"{Math.Round(v)} px", v => { t.BarIcon = Math.Round(v); Preview(); }));
+        panel.Children.Add(Ui.Label("Liser\u00E9"));
+        panel.Children.Add(TextChips("barborder", new[] { ("Aucun", "none"), ("Fin", "thin"), ("Couleur du th\u00E8me", "accent") }, t.BarBorder, v => { t.BarBorder = v; Preview(); }));
         var editLayout = Ui.Button("Modifier la disposition\u2026");
         editLayout.Margin = new Thickness(0, 16, 0, 0);
         editLayout.HorizontalAlignment = HorizontalAlignment.Left;

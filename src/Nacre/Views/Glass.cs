@@ -31,10 +31,23 @@ public class Glass : Grid
     /// <summary>Intensité du voile blanc (1 = normal, plus haut = verre plus dépoli).</summary>
     public double Tint { get => (double)GetValue(TintProperty); set => SetValue(TintProperty, value); }
 
+    // --- Apparence propre à ce verre (la barre) : les autres verres gardent les valeurs par défaut ---
+    private double _fade = 1, _extraTint;
+    private string _rimStyle = "thin";
+
+    /// <summary>Opacité du verre (0 à 1), sans toucher à son contenu. À 0 le verre est invisible (fond <c>Background</c> seul, pour garder les clics).</summary>
+    public double Fade { get => _fade; set { value = Math.Clamp(value, 0, 1); if (value == _fade) return; _fade = value; UpdateTint(); SyncReal(); } }
+    /// <summary>Couleur du thème en plus (0 à 1) par-dessus le réglage commun.</summary>
+    public double ExtraTint { get => _extraTint; set { value = Math.Clamp(value, 0, 1); if (value == _extraTint) return; _extraTint = value; UpdateTint(); } }
+    /// <summary>« thin » (liseré lumineux), « none » (aucun) ou « accent » (couleur du thème).</summary>
+    public string RimStyle { get => _rimStyle; set { value = value is "none" or "accent" ? value : "thin"; if (value == _rimStyle) return; _rimStyle = value; UpdateTint(); } }
+    private double ColorTintNow => _colorTint + (1 - _colorTint) * _extraTint;
+
     private const double Bleed = 48; // le flou déborde pour ne pas assombrir les bords
     private readonly Rectangle _back;
     private readonly VisualBrush _brush;
     private readonly Border _dark, _tint, _rim, _shine;
+    private Brush _thinRim = Brushes.Transparent;
     private UIElement? _body;
 
     // ------------------------------------------------------------ réglages communs (onglet « Personnaliser »)
@@ -103,7 +116,7 @@ public class Glass : Grid
         {
             IsHitTestVisible = false,
             BorderThickness = new Thickness(1.2),
-            BorderBrush = new LinearGradientBrush(
+            BorderBrush = _thinRim = new LinearGradientBrush(
                 new GradientStopCollection
                 {
                     new(Color.FromArgb(0xC0, 255, 255, 255), 0),
@@ -147,20 +160,22 @@ public class Glass : Grid
             _back.Visibility = Visibility.Collapsed;
             _real?.Hide();
             Color Blend(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
-            var base0 = Blend(Color.FromRgb(0x26, 0x27, 0x30), _tintColor, _colorTint * 0.55);
+            var base0 = Blend(Color.FromRgb(0x26, 0x27, 0x30), _tintColor, ColorTintNow * 0.55);
             base0 = Blend(base0, Colors.Black, _darkness);
             _tint.Background = _surface == "shaded"
                 ? new LinearGradientBrush(new GradientStopCollection { new(Blend(base0, Colors.White, 0.10), 0), new(Blend(base0, Colors.Black, 0.28), 1) }, new Point(0, 0), new Point(0, 1))
                 : new SolidColorBrush(base0);
             _dark.Background = null;
             _rim.Opacity = _shine.Opacity = _rimStrength * (_surface == "shaded" ? 0.8 : 0.45);
+            ApplyFade();
             return;
         }
         _back.Visibility = _real == null ? Visibility.Visible : Visibility.Collapsed;
         // Voile : blanc (verre dépoli), plus ou moins teinté de la couleur du thème
         double strength = Tint * _frost;
-        double top = Math.Max(0x2A * strength, 0x78 * _colorTint), bottom = Math.Max(0x12 * strength, 0x50 * _colorTint);
-        double hue = Math.Min(1, _colorTint * 1.6); // la couleur prend vite le dessus sur le blanc
+        double ct = ColorTintNow;
+        double top = Math.Max(0x2A * strength, 0x78 * ct), bottom = Math.Max(0x12 * strength, 0x50 * ct);
+        double hue = Math.Min(1, ct * 1.6); // la couleur prend vite le dessus sur le blanc
         byte Mix(byte channel) => (byte)Math.Round(255 + (channel - 255) * hue);
         Color veil(double alpha) => Color.FromArgb((byte)Math.Clamp(alpha, 0, 255), Mix(_tintColor.R), Mix(_tintColor.G), Mix(_tintColor.B));
         _tint.Background = new LinearGradientBrush(
@@ -169,6 +184,27 @@ public class Glass : Grid
         _dark.Background = _darkness > 0 ? new SolidColorBrush(Color.FromArgb((byte)(_darkness * 255), 0, 0, 0)) : null;
         if (_back.Effect is BlurEffect blur) blur.Radius = _blur;
         _rim.Opacity = _shine.Opacity = _rimStrength;
+        ApplyFade();
+    }
+
+    /// <summary>Opacité et liseré propres à ce verre (voir <see cref="Fade"/>, <see cref="RimStyle"/>).</summary>
+    private void ApplyFade()
+    {
+        _back.Opacity = _dark.Opacity = _tint.Opacity = _fade;
+        _rim.Opacity *= _fade;
+        _shine.Opacity *= _fade;
+        if (_rimStyle == "none") _rim.Opacity = 0;
+        if (_rimStyle == "accent")
+        {
+            _rim.BorderBrush = new SolidColorBrush(_tintColor);
+            _rim.BorderThickness = new Thickness(1.5);
+            _rim.Opacity = _fade;
+        }
+        else
+        {
+            _rim.BorderThickness = new Thickness(1.2);
+            _rim.BorderBrush = _thinRim;
+        }
     }
 
     private void UpdateShape()
@@ -225,6 +261,7 @@ public class Glass : Grid
         if (_real == null) return;
         if (Solid) { _real.Hide(); return; }
         if (_suspended) { _real.Hide(); return; }
+        if (_fade <= 0.02) { _real.Hide(); return; }
         if (!IsVisible || ActualWidth <= 0 || PresentationSource.FromVisual(this) is not System.Windows.Interop.HwndSource src) { _real.Hide(); return; }
         Point p, q;
         try { (p, q) = (PointToScreen(new Point(0, 0)), PointToScreen(new Point(ActualWidth, ActualHeight))); }

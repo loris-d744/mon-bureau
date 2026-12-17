@@ -179,7 +179,7 @@ internal sealed class BarElements : IDisposable
             Style = (Style)_owner.FindResource("Flat"), Content = hover, Tag = null, VerticalAlignment = VerticalAlignment.Center,
             ToolTip = tip, Focusable = false,
         };
-        ToolTipService.SetPlacement(b, PlacementMode.Top);
+        ToolTipService.SetPlacement(b, BarWindow.TipPlacement);
         ToolTipService.SetInitialShowDelay(b, 250);
         var lit = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255));
         b.MouseEnter += (_, _) => hover.Background = lit;
@@ -295,6 +295,7 @@ internal sealed class BarElements : IDisposable
         b.ContextMenuOpening += (_, _) =>
         {
             var m = b.ContextMenu!;
+            m.Placement = BarWindow.TipPlacement;
             m.Items.Clear();
             m.Items.Add(_owner.MenuEntry("Ouvrir la corbeille", "\uE8E5", () => ShellUi.Open("shell:RecycleBinFolder")));
             m.Items.Add(_owner.MenuEntry("Vider la corbeille", "\uE74D", EmptyBin, _binCount > 0));
@@ -316,7 +317,7 @@ internal sealed class BarElements : IDisposable
         var b = MakeButton(Glyph("\uE7E8", 21), "Arrêter ou redémarrer", square: true);
         b.ContextMenu = new ContextMenu { Placement = PlacementMode.Top, PlacementTarget = b };
         foreach (var item in PowerItems()) b.ContextMenu.Items.Add(item);
-        b.Click += (_, _) => b.ContextMenu.IsOpen = true;
+        b.Click += (_, _) => { b.ContextMenu.Placement = BarWindow.TipPlacement; b.ContextMenu.IsOpen = true; };
         return Register(b, null, (e, i, r) => SizeButton(e, i, r, true));
     }
 
