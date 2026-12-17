@@ -446,13 +446,84 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    public static void SetStartWithWindows(bool on)
+    /// <param name="choice">Vrai quand l'utilisateur vient de choisir dans les paramètres de Nacre :
+    /// son choix passe alors avant celui fait dans le Gestionnaire des tâches.</param>
+    public static void SetStartWithWindows(bool on, bool choice = false)
     {
         using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
         if (run == null) return;
         if (on) run.SetValue("Nacre", $"\"{Environment.ProcessPath}\"");
         else run.DeleteValue("Nacre", false);
         run.DeleteValue("MonBureau", false); // ancien nom
+
+        // Les Windows récents ne lancent une entrée de « Run » que si elle est aussi marquée comme autorisée
+        // ici (c'est l'interrupteur du Gestionnaire des tâches) : 1er octet pair = autorisé, impair = bloqué.
+        bool blocked = false;
+        try
+        {
+            using var ok = Registry.CurrentUser.CreateSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true);
+            ok.DeleteValue("MonBureau", false);
+            if (!on) ok.DeleteValue("Nacre", false);
+            // Au lancement, on ne revient pas sur un « Désactivé » choisi dans le Gestionnaire des tâches.
+            else if (!choice && ok.GetValue("Nacre") is byte[] cur && cur.Length > 0) blocked = (cur[0] & 1) == 1;
+            else ok.SetValue("Nacre", new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+        }
+        catch (Exception ex) { Log(ex); }
+
+        // Sur certains Windows (Insider 26300), l'Explorateur saute l'entrée « Run » de Nacre sans rien dire,
+        // même marquée comme autorisée. Une tâche planifiée « à l'ouverture de session » le lance à coup sûr
+        // (l'instance unique évite un double lancement quand les deux marchent).
+        bool task = on && !blocked;
+        string? exe = Environment.ProcessPath;
+        Task.Run(() => SetLogonTask(task, exe));
+    }
+
+    const string LogonTaskName = "Nacre";
+
+    static void SetLogonTask(bool on, string? exe)
+    {
+        string? xmlPath = null;
+        try
+        {
+            string args;
+            if (on && exe != null)
+            {
+                string user = System.Security.SecurityElement.Escape(
+                    System.Security.Principal.WindowsIdentity.GetCurrent().Name) ?? "";
+                string xml = $"""
+                    <?xml version="1.0" encoding="UTF-16"?>
+                    <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+                      <RegistrationInfo><Description>Lance Nacre à l'ouverture de session.</Description></RegistrationInfo>
+                      <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+                      <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+                      <Settings>
+                        <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                        <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                        <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                        <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+                        <Priority>4</Priority>
+                      </Settings>
+                      <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(exe)}</Command></Exec></Actions>
+                    </Task>
+                    """;
+                xmlPath = Path.Combine(Path.GetTempPath(), "nacre-tache.xml");
+                File.WriteAllText(xmlPath, xml, System.Text.Encoding.Unicode);
+                args = $"/create /tn {LogonTaskName} /xml \"{xmlPath}\" /f";
+            }
+            else args = $"/delete /tn {LogonTaskName} /f";
+
+            var psi = new System.Diagnostics.ProcessStartInfo("schtasks.exe", args)
+            {
+                CreateNoWindow = true, UseShellExecute = false,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+            };
+            using var p = System.Diagnostics.Process.Start(psi);
+            p?.StandardOutput.ReadToEnd(); p?.StandardError.ReadToEnd();
+            p?.WaitForExit(15000);
+        }
+        catch (Exception ex) { Log(ex); }
+        finally { if (xmlPath != null) try { File.Delete(xmlPath); } catch { } }
     }
 
     public static void Log(Exception? ex)

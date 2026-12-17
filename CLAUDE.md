@@ -75,8 +75,8 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 
 - Dernière version publiée : **v1.2** (renommage en Nacre). Son zip a été remplacé plusieurs fois à la demande
   de l'utilisateur pour des corrections (menu des icônes cachées, « Terminer la tâche » dans le dock,
-  menu Xbox, éclairage nocturne). Dernier commit concerné : `2641025`.
-- Rien en cours : la dernière demande était « laisse comme ça c'est parfait ».
+  menu Xbox, éclairage nocturne, lancement au démarrage). Dernier commit concerné : voir `git log`.
+- Rien en cours : le lancement au démarrage est corrigé et vérifié après un redémarrage.
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).
 - Signature (SignPath) : la demande et la création du compte sont à faire par l'utilisateur lui-même.
@@ -109,6 +109,14 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
   - Le volet des réglages rapides reste ouvert pendant l'opération (`StaysOpen` forcé puis rendu).
   - L'état allumé/éteint ne se lit plus : Nacre le garde en mémoire.
   - Sur les anciens Windows (pas de clé `…perdevice`), on garde l'ancienne méthode par le registre.
+
+### Lancement au démarrage (`App.SetStartWithWindows`)
+- Sur Insider 26300, l'Explorateur **saute sans rien dire** l'entrée `HKCU\…\Run` de Nacre (journal
+  `Microsoft-Windows-Shell-Core/Operational`, événements 9705-9708 : l'entrée n'est jamais exécutée), même avec
+  la marque « autorisé » (`Explorer\StartupApproved\Run`, 1er octet pair). Cause inconnue.
+- Solution : en plus de `Run` et de la marque, une **tâche planifiée « Nacre »** à l'ouverture de session
+  (`schtasks /create /xml`, sans droits admin, priorité 4). Pas créée si l'utilisateur a désactivé Nacre
+  dans le Gestionnaire des tâches. Le désinstalleur la supprime.
 
 ### Tests à l'écran
 - Les captures de l'outil de contrôle de l'ordinateur masquent par un rectangle gris les fenêtres non

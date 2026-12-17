@@ -93,7 +93,7 @@ public static class SettingsWindow
             s.AutoUpdate = updOn.IsChecked == true;
             bool langChanged = Resolve(lang) != Resolve(s.Language);
             s.Language = lang;
-            App.SetStartWithWindows(s.StartWithWindows);
+            App.SetStartWithWindows(s.StartWithWindows, choice: true);
             s.Save();
             app.RefreshWallpaper();
             if (steamChanged) _ = app.Library.LoadAsync();

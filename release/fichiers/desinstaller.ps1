@@ -35,6 +35,8 @@ if (Test-Path $exe) { & $exe --restaurer-barre; Start-Sleep -Seconds 2 }
 
 # 3. Ne plus démarrer avec Windows, retirer le raccourci et l'entrée de Paramètres > Applications
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Nacre' -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -Name 'Nacre' -ErrorAction SilentlyContinue
+schtasks.exe /delete /tn Nacre /f 2>&1 | Out-Null
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Nacre.lnk') -ErrorAction SilentlyContinue
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nacre' -Recurse -ErrorAction SilentlyContinue
 
