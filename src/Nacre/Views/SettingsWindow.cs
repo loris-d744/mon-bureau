@@ -96,13 +96,12 @@ public static class SettingsWindow
         {
             theme = Styles.MergeTheme(st, theme);
             bool wasBar = BarWindow.IsBarMode;
-            if (st.BarItems != null)
-            {
-                barItems = Styles.MergeItems(st, barItems ?? s.BarItems, s.BarItems);
-                if (app.Bar != null) app.Bar.PreviewItems = barItems;
-            }
+            // Un style sans disposition (« Nacre ») laisse la disposition enregistrée telle quelle : l'aperçu d'un style essayé avant s'efface
+            bool hadPreview = barItems != null;
+            barItems = st.BarItems != null ? Styles.MergeItems(st, barItems ?? s.BarItems, s.BarItems) : null;
+            if (app.Bar != null) app.Bar.PreviewItems = barItems;
             Theme.Apply(theme);
-            if (st.BarItems != null && wasBar && BarWindow.IsBarMode) app.Bar?.RebuildBar();
+            if ((barItems != null || hadPreview) && wasBar && BarWindow.IsBarMode) app.Bar?.RebuildBar();
             Build();
         }
 
@@ -366,11 +365,12 @@ public static class SettingsWindow
         static TextBlock Section(string text, double top) => new() { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top, 0, 6) };
         TextBlock Hint(string text) => new() { Text = text, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
 
-        string Unique(string name)
+        // <paramref name="self"/> : le style qu'on renomme (son propre nom ne compte pas comme un doublon)
+        string Unique(string name, NacreStyle? self = null)
         {
             name = Styles.CleanName(name);
             string n = name;
-            for (int i = 2; s.SavedStyles.Any(x => x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = $"{name} ({i})";
+            for (int i = 2; s.SavedStyles.Any(x => x != self && x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)); i++) n = $"{name} ({i})";
             return n;
         }
 
@@ -414,7 +414,7 @@ public static class SettingsWindow
                 {
                     var answer = InputWindow.Ask(w, T("Renommer le style"), T("Nouveau nom :"), st.Name);
                     if (answer == null || Styles.CleanName(answer) == st.Name) return;
-                    st.Name = Unique(answer);
+                    st.Name = Unique(answer, st);
                     s.Save();
                     rebuild();
                 }));

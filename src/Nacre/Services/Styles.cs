@@ -28,6 +28,8 @@ public sealed class NacreStyle
 public static class Styles
 {
     public const string Extension = ".nacre-style";
+    /// <summary>Taille maximale d'un fichier de style lu à l'import (1 Mo).</summary>
+    public const long MaxFileBytes = 1024 * 1024;
 
     /// <summary>
     /// Réglages du thème qui ne sont pas de l'apparence mais des choix de l'utilisateur (ce que montre l'île,
@@ -224,7 +226,11 @@ public static class Styles
     /// </summary>
     public static NacreStyle? Import(string path)
     {
-        try { return FromJson(File.ReadAllText(path)); }
+        try
+        {
+            if (new FileInfo(path).Length > MaxFileBytes) return null; // un style fait quelques Ko
+            return FromJson(File.ReadAllText(path));
+        }
         catch { return null; }
     }
 

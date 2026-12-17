@@ -240,6 +240,12 @@ public static class SelfTests
                 ?? Eq(st.BarItems!.Any(i => i.Type == BarTypes.Clock), true, "heure gardée")
                 ?? Eq(st.BarItems!.First(i => i.Type == BarTypes.Widget).Data.ContainsKey("text"), false, "texte de la note retiré");
         }));
+        yield return Check("Style_Import_TooBig", () => WithTemp(path =>
+        {
+            // Un style valide mais suivi d'espaces jusqu'à dépasser 1 Mo : refusé sans être lu
+            File.WriteAllText(path, "{ \"Name\": \"x\", \"Theme\": {} }" + new string(' ', (int)Styles.MaxFileBytes));
+            return Styles.Import(path) == null ? null : "fichier de plus de 1 Mo accepté";
+        }));
     }
 
     /// <summary>Lance un test avec un fichier temporaire (effacé ensuite).</summary>

@@ -169,6 +169,14 @@ public sealed class Settings
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new Settings();
                 // Notifications gardées du temps où l'appli s'appelait MonBureau
                 foreach (var n in s.Notifications) if (n.App == "MonBureau") n.App = "Nacre";
+                // Styles perso abîmés (entrée ou thème absents) : retirés ; les autres sont remis en état
+                s.SavedStyles = (s.SavedStyles ?? new()).Where(x => x?.Theme != null).ToList();
+                foreach (var st in s.SavedStyles)
+                {
+                    st.Name = Styles.CleanName(st.Name);
+                    st.Theme = Styles.Bound(st.Theme);
+                    st.BarItems = st.BarItems?.Where(i => i != null).ToList();
+                }
                 return s;
             }
         }
