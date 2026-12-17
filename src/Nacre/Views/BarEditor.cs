@@ -165,8 +165,10 @@ internal sealed class BarEditor
     /// <summary>« Disposition par défaut » : la copie de travail repart de la disposition de départ (enregistrée avec « Terminé »).</summary>
     internal void ResetToDefault()
     {
+        // Les mini-widgets de même type gardent leur identifiant et leurs données (ville, note…)
+        var merged = Styles.MergeItems(new NacreStyle { BarItems = BarLayout.Default() }, _work);
         _work.Clear();
-        _work.AddRange(BarLayout.Default());
+        _work.AddRange(merged);
         Rebuild();
     }
 
@@ -228,7 +230,7 @@ internal sealed class BarEditor
     private KeyProc? _keyProc;
     private IntPtr _fgHook, _keyHook;
     /// <summary>Nacre est devant : la palette se montre et Échap annule.</summary>
-    private bool _front = true;
+    private bool _front;
 
     private IntPtr PaletteHwnd => _paletteFrame != null && PresentationSource.FromVisual(_paletteFrame) is HwndSource src ? src.Handle : IntPtr.Zero;
 
@@ -243,6 +245,11 @@ internal sealed class BarEditor
             // Nacre passe devant : un clic dans une autre fenêtre la fera ensuite passer au premier plan (et cachera la palette)
             var h = PaletteHwnd;
             if (h != IntPtr.Zero) SetForegroundWindow(h);
+            // Windows peut refuser de nous mettre devant : on part de qui est vraiment au premier plan
+            var fg = GetForegroundWindow();
+            uint fgPid = 0;
+            if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out fgPid);
+            SetFront(fgPid == (uint)Environment.ProcessId);
         }
         catch (Exception ex) { App.Log(ex); }
     }

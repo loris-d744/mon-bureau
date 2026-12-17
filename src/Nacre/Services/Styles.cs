@@ -40,6 +40,9 @@ public static class Styles
         nameof(ThemeSettings.IslandEnabled), nameof(ThemeSettings.IslandMusic), nameof(ThemeSettings.IslandShelf),
         nameof(ThemeSettings.IslandApps), nameof(ThemeSettings.IslandZone),
         nameof(ThemeSettings.NotifBell), nameof(ThemeSettings.NotifToasts),
+        nameof(ThemeSettings.ClockFormat), nameof(ThemeSettings.ClockDate), nameof(ThemeSettings.AutoHideDock),
+        nameof(ThemeSettings.AutoHideCorners), nameof(ThemeSettings.DockPreviews), nameof(ThemeSettings.DockReveal),
+        nameof(ThemeSettings.BarAutoHide),
     };
 
     private static readonly PropertyInfo[] ThemeProps = typeof(ThemeSettings)
@@ -274,7 +277,7 @@ public static class Styles
     {
         var n = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (n.Length > 40) n = n[..40].Trim();
-        return n.Length == 0 ? "Mon style" : n;
+        return n.Length == 0 ? L.T("Mon style") : n;
     }
 
     private static readonly Regex Hex = new("^#[0-9A-Fa-f]{6}$");

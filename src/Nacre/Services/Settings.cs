@@ -170,6 +170,7 @@ public sealed class Settings
                 // Notifications gardées du temps où l'appli s'appelait MonBureau
                 foreach (var n in s.Notifications) if (n.App == "MonBureau") n.App = "Nacre";
                 // Styles perso abîmés (entrée ou thème absents) : retirés ; les autres sont remis en état
+                s.BarItems = s.BarItems?.Where(i => i != null).ToList();
                 s.SavedStyles = (s.SavedStyles ?? new()).Where(x => x?.Theme != null).ToList();
                 foreach (var st in s.SavedStyles)
                 {

@@ -153,6 +153,27 @@ public static class SelfTests
                 ?? Eq(l.First(i => i.Id == "w").Span, 8, "largeur du widget")
                 ?? Eq(l.Count(i => i.Type == BarTypes.Clock), 1, "horloges");
         });
+        yield return Check("Sanitize_TooMany", () =>
+        {
+            var many = new List<BarItem> { It("a", BarTypes.Apps, "center") };
+            for (int n = 0; n < 3000; n++)
+            {
+                var w = It("w" + n, BarTypes.Widget, "left", 0, 4); w.Data["kind"] = "weather"; many.Add(w);
+                many.Add(It("s" + n, BarTypes.Separator, "right", 0, 1));
+                many.Add(It("f" + n, BarTypes.Flex, "right", 0, 0));
+            }
+            var l = BarLayout.Sanitize(many);
+            return Eq(l.Count(i => i.Type == BarTypes.Widget), 8, "widgets")
+                ?? Eq(l.Count(i => i.Type is BarTypes.Separator or BarTypes.Flex), 8, "séparateurs et flex")
+                ?? (l.Count <= 48 ? null : "plus de 48 éléments")
+                ?? Eq(l.Any(i => i.Type == BarTypes.Apps), true, "applis");
+        });
+        yield return Check("Style_Import_TooMany", () =>
+        {
+            var arr = string.Join(",", Enumerable.Range(0, 3000).Select(n => "{\"Type\":\"widget\",\"Data\":{\"kind\":\"weather\"}}"));
+            var st = Styles.FromJson("{\"Name\":\"x\",\"Theme\":{},\"BarItems\":[" + arr + "]}");
+            return st?.BarItems == null ? "style refusé" : Eq(st.BarItems.Count(i => i.Type == BarTypes.Widget), 8, "widgets");
+        });
         yield return Check("Sanitize_Empty", () =>
             BarLayout.Sanitize(new()).Any(i => i.Type == BarTypes.Apps) ? null : "pas d'accès aux applis");
         yield return Check("ApplyDrop_KeepsNeighbour", () =>

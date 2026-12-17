@@ -969,9 +969,12 @@ public sealed class Marquee : FrameworkElement
         AddLogicalChild(_text);
         ToolTip = text;
         ClipToBounds = true;
-        Unloaded += (_, _) => _shift.BeginAnimation(TranslateTransform.XProperty, null);
-        Loaded += (_, _) => { _overflow = -1; InvalidateArrange(); };
+        Unloaded += (_, _) => { _shift.BeginAnimation(TranslateTransform.XProperty, null); Services.Theme.Changed -= OnTheme; };
+        Loaded += (_, _) => { _overflow = -1; InvalidateArrange(); Services.Theme.Changed += OnTheme; };
     }
+
+    // Sans animations (ou réduites) le texte ne défile pas : l'info-bulle donne le texte entier
+    private void OnTheme() { _overflow = -1; InvalidateArrange(); }
 
     protected override int VisualChildrenCount => 1;
     protected override Visual GetVisualChild(int index) => _text;
@@ -990,7 +993,7 @@ public sealed class Marquee : FrameworkElement
         if (Math.Abs(overflow - _overflow) > 0.5)
         {
             _overflow = overflow;
-            if (overflow < 2) _shift.BeginAnimation(TranslateTransform.XProperty, null);
+            if (overflow < 2 || Services.Theme.NoSpring) _shift.BeginAnimation(TranslateTransform.XProperty, null);
             else
             {
                 // Pause au début, défilement à 30 px par seconde, pause à la fin, puis retour au début

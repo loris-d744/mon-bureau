@@ -105,6 +105,15 @@ public static class SettingsWindow
             Build();
         }
 
+        // « Tout remettre par défaut » : la disposition essayée avec un style est abandonnée
+        void ResetPreview()
+        {
+            bool had = barItems != null;
+            barItems = null;
+            if (app.Bar != null) app.Bar.PreviewItems = null;
+            if (had && BarWindow.IsBarMode) app.Bar?.RebuildBar();
+        }
+
         var save = Ui.Button("Enregistrer", primary: true);
         var cancel = Ui.Button("Fermer");
         cancel.Click += (_, _) => w.Close();
@@ -182,7 +191,7 @@ public static class SettingsWindow
             nav.Children.Clear();
             var pages = new List<(string name, string glyph, UIElement body)> { ("Général", "", general) };
             pages.Add(("Styles", "\uE771", StylesPage(w, s, () => theme, () => barItems ?? s.BarItems, ApplyStyle, Build)));
-            pages.AddRange(Customize(w, () => theme, t => theme = t, Build, EditLayout));
+            pages.AddRange(Customize(w, () => theme, t => theme = t, Build, EditLayout, ResetPreview));
             if (!pages.Any(p => p.name == current)) current = "Général";
             foreach (var (name, glyph, body) in pages)
             {
@@ -607,7 +616,7 @@ public static class SettingsWindow
     /// L'onglet « Personnaliser ». Chaque réglage s'applique tout de suite à tout le bureau (aperçu en direct).
     /// <paramref name="host"/> permet de reconstruire l'onglet après « Par défaut ».
     /// </summary>
-    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild, Action onEditLayout)
+    private static List<(string name, string glyph, UIElement body)> Customize(Window w, Func<ThemeSettings> get, Action<ThemeSettings> set, Action rebuild, Action onEditLayout, Action onReset)
     {
         var t = get();
         var chip = (Style)Application.Current.Resources["Chip"];
@@ -731,7 +740,7 @@ public static class SettingsWindow
         panel.Children.Add(Ui.Label("Affichage de la barre"));
         panel.Children.Add(Chips("barhide", new[] { ("Se cache quand une fen\u00EAtre passe dessous", 1.0), ("Toujours visible", 0.0) }, t.BarAutoHide ? 1 : 0, v => { t.BarAutoHide = v > 0.5; Preview(); }));
         panel.Children.Add(Section("Apparence de la barre"));
-        panel.Children.Add(SliderRow("Transparence", 0, 1, t.BarOpacity, Pct, v => { t.BarOpacity = v; Preview(); }));
+        panel.Children.Add(SliderRow("Transparence", 0, 1, 1 - t.BarOpacity, Pct, v => { t.BarOpacity = 1 - v; Preview(); }));
         panel.Children.Add(SliderRow("Couleur dans la barre", 0, 1, t.BarTint, Pct, v => { t.BarTint = v; Preview(); }));
         panel.Children.Add(SliderRow("Taille des ic\u00F4nes", 20, 40, t.BarIcon, v => $"{Math.Round(v)} px", v => { t.BarIcon = Math.Round(v); Preview(); }));
         panel.Children.Add(Ui.Label("Liser\u00E9"));
@@ -826,6 +835,7 @@ public static class SettingsWindow
         reset.HorizontalAlignment = HorizontalAlignment.Left;
         reset.Click += (_, _) =>
         {
+            onReset(); // l'aperçu d'une disposition de style essayé s'efface
             var fresh = new ThemeSettings();
             set(fresh);
             Theme.Apply(fresh);

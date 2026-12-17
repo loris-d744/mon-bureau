@@ -19,7 +19,7 @@ public partial class GameMenuWindow : Window
 
     // Taille des covers dans le carrousel
     private const double W = 220, H = 330, SelW = 280, SelH = 420, Gap = 26;
-    private static readonly Duration Anim = TimeSpan.FromMilliseconds(260);
+    private static Duration Anim => Services.Theme.Ms(260);
     private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
     private static readonly (string tag, string label)[] AllFilters =

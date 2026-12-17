@@ -69,9 +69,12 @@ public static class BarLayout
         Make(BarTypes.ShowDesktop, "right"),
     };
 
+    /// <summary>Plafonds : éléments en tout, mini-widgets, séparateurs et espaces flexibles (les surplus sont retirés).</summary>
+    public const int MaxItems = 48, MaxWidgets = 8, MaxFillers = 8;
+
     /// <summary>
     /// Rend une disposition utilisable : types ou ancres inconnus corrigés, écarts et largeurs bornés, doublons
-    /// d'éléments uniques retirés. Null donne la disposition par défaut ; on garde toujours un accès aux applis.
+    /// d'éléments uniques retirés, nombre d'éléments plafonné. Null donne la disposition par défaut ; on garde toujours un accès aux applis.
     /// </summary>
     public static List<BarItem> Sanitize(List<BarItem>? items)
     {
@@ -79,12 +82,19 @@ public static class BarLayout
         var result = new List<BarItem>();
         var seenTypes = new HashSet<string>();
         var seenIds = new HashSet<string>();
+        int widgets = 0, fillers = 0;
         foreach (var src in items)
         {
             if (src == null) continue;
             var type = (src.Type ?? "").Trim().ToLowerInvariant();
             if (!BarTypes.All.Contains(type)) continue;
-            if (BarTypes.IsUnique(type) && !seenTypes.Add(type)) continue;
+            if (BarTypes.IsUnique(type) && seenTypes.Contains(type)) continue;
+            if (result.Count >= MaxItems) continue;
+            if (type == BarTypes.Widget && widgets >= MaxWidgets) continue;
+            if (type is BarTypes.Separator or BarTypes.Flex && fillers >= MaxFillers) continue;
+            if (BarTypes.IsUnique(type)) seenTypes.Add(type);
+            if (type == BarTypes.Widget) widgets++;
+            else if (type is BarTypes.Separator or BarTypes.Flex) fillers++;
 
             var anchor = (src.Anchor ?? "").Trim().ToLowerInvariant();
             if (anchor is not ("left" or "center" or "right")) anchor = "center";
@@ -107,6 +117,7 @@ public static class BarLayout
         }
         if (!result.Any(i => i.Type == BarTypes.Apps))
         {
+            if (result.Count >= MaxItems) result.RemoveAt(result.Count - 1);
             var apps = Make(BarTypes.Apps, "center");
             int firstCenter = result.FindIndex(i => i.Anchor == "center");
             result.Insert(firstCenter >= 0 ? firstCenter : result.Count, apps);

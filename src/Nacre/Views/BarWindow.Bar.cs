@@ -629,7 +629,7 @@ public partial class BarWindow
         {
             var data = new Dictionary<string, string>(bw.Widget.Config.Data) { ["kind"] = bw.Kind };
             foreach (var list in new[] { s.BarItems, EditingItems, _barItems })
-                if (list?.FirstOrDefault(i => i.Id == id) is { } item) item.Data = new Dictionary<string, string>(data);
+                if (list?.FirstOrDefault(i => i?.Id == id) is { } item) item.Data = new Dictionary<string, string>(data);
         }
     }
 
