@@ -51,6 +51,7 @@ public partial class BarWindow : Window
     public BarWindow()
     {
         InitializeComponent();
+        ExpandButton.ContextMenu = BuildAppsMenu();
         PinnedList.ItemsSource = _pinned;
         RunningList.ItemsSource = _running;
         SourceInitialized += OnSourceInitialized;
