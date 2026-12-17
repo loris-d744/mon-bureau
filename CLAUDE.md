@@ -78,12 +78,9 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 
 ## Où on en est
 
-- Dernière version publiée : **v1.2** (renommage en Nacre). Son zip a été remplacé plusieurs fois à la demande
-  de l'utilisateur pour des corrections (menu des icônes cachées, « Terminer la tâche » dans le dock,
-  menu Xbox, éclairage nocturne, lancement au démarrage). Dernier commit concerné : voir `git log`.
-- En cours : la **barre personnalisable** (style « Barre » façon Windows, éditeur sur grille, mini-widgets, styles,
-  police / animations / ombre) est finie sur `v1-bureau` mais pas encore publiée : l'utilisateur la teste, puis v1.3.
-  `Nacre.exe --tests` doit donner `TOTAL 24/24`.
+- Dernière version publiée : **v1.3** (choix Dock ou Barre, barre personnalisable sur grille, mini-widgets, styles
+  partageables, police / animations / ombre). `Nacre.exe --tests` doit donner `TOTAL 26/26`.
+- Rien en cours.
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`
   (entre autres : un seul écran géré, plusieurs écrans à venir).
 - Signature (SignPath) : la demande et la création du compte sont à faire par l'utilisateur lui-même.

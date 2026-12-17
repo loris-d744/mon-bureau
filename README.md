@@ -39,7 +39,7 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 ## Nouveau dans la v1.3
 
 - **Dock ou Barre** : garde le dock façon Mac ou passe à une **barre façon Windows** entièrement personnalisable
-  (en haut ou en bas, collée ou flottante, hauteur, transparence, couleur, liseré, taille des icônes).
+  (en haut ou en bas, collée ou flottante, taille de petite à très grande comme le dock, transparence, couleur, liseré, taille des icônes).
 - **Range ta barre comme tu veux** : clic droit > **Modifier la barre**, puis glisse les éléments ; une grille invisible
   les aligne tout seuls.
 - **Mini-widgets sur la barre** : musique, météo, système, minuteur, note, compte à rebours, horloges du monde, IA.

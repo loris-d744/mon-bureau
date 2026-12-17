@@ -732,7 +732,19 @@ public static class SettingsWindow
         panel.Children.Add(SliderRow("Marge du bord (flottante)", 0, 24, Math.Min(24, t.BarMargin), v => $"{Math.Round(v)} px", v => { t.BarMargin = Math.Round(v); Preview(); }));
         panel.Children.Add(Ui.Label("Largeur"));
         panel.Children.Add(TextChips("barwidth", new[] { ("Tout l'\u00E9cran", "full"), ("Ajust\u00E9e au contenu", "fit") }, t.BarWidth, v => { t.BarWidth = v; Preview(); }));
-        panel.Children.Add(SliderRow("Hauteur", 36, 72, t.BarHeight, v => $"{Math.Round(v)} px", v => { t.BarHeight = Math.Round(v); Preview(); }));
+        // Taille de la barre : comme le dock, des tailles toutes faites (hauteur + ic\u00F4nes), puis les curseurs pour affiner
+        var barHeightRow = SliderRow("Hauteur", 36, 72, t.BarHeight, v => $"{Math.Round(v)} px", v => { t.BarHeight = Math.Round(v); Preview(); });
+        var barIconRow = SliderRow("Taille des ic\u00F4nes", 20, 40, t.BarIcon, v => $"{Math.Round(v)} px", v => { t.BarIcon = Math.Round(v); Preview(); });
+        panel.Children.Add(Ui.Label("Taille de la barre"));
+        panel.Children.Add(Chips("barsize", new[] { ("Petite", 40.0), ("Moyenne", 48.0), ("Grande", 56.0), ("Tr\u00E8s grande", 64.0) }, t.BarHeight, v =>
+        {
+            double icon = v switch { 40 => 24, 48 => 28, 56 => 32, _ => 36 };
+            // Les curseurs suivent (ils enregistrent aussi la valeur dans le th\u00E8me)
+            ((Grid)barHeightRow).Children.OfType<Slider>().First().Value = v;
+            ((Grid)barIconRow).Children.OfType<Slider>().First().Value = icon;
+            t.BarHeight = v; t.BarIcon = icon; Preview();
+        }));
+        panel.Children.Add(barHeightRow);
         panel.Children.Add(Ui.Label("Applis"));
         panel.Children.Add(TextChips("barlabels", new[] { ("Ic\u00F4nes seules", "0"), ("Ic\u00F4nes et noms", "1") }, t.BarLabels ? "1" : "0", v => { t.BarLabels = v == "1"; Preview(); }));
         panel.Children.Add(Ui.Label("Regrouper les fen\u00EAtres d'une m\u00EAme appli"));
@@ -742,7 +754,7 @@ public static class SettingsWindow
         panel.Children.Add(Section("Apparence de la barre"));
         panel.Children.Add(SliderRow("Transparence", 0, 1, 1 - t.BarOpacity, Pct, v => { t.BarOpacity = 1 - v; Preview(); }));
         panel.Children.Add(SliderRow("Couleur dans la barre", 0, 1, t.BarTint, Pct, v => { t.BarTint = v; Preview(); }));
-        panel.Children.Add(SliderRow("Taille des ic\u00F4nes", 20, 40, t.BarIcon, v => $"{Math.Round(v)} px", v => { t.BarIcon = Math.Round(v); Preview(); }));
+        panel.Children.Add(barIconRow);
         panel.Children.Add(Ui.Label("Liser\u00E9"));
         panel.Children.Add(TextChips("barborder", new[] { ("Aucun", "none"), ("Fin", "thin"), ("Couleur du th\u00E8me", "accent") }, t.BarBorder, v => { t.BarBorder = v; Preview(); }));
         var editLayout = Ui.Button("Modifier la disposition\u2026");
