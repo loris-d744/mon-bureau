@@ -258,5 +258,25 @@ public sealed class ThemeSettings
     public string ClockFormat { get; set; } = "24";
     public bool ClockDate { get; set; } = true;
 
+    // --- Style : dock façon Mac ou barre façon Windows (les réglages des deux restent gardés) ---
+    private string _barMode = "dock", _barPosition = "bottom", _barShape = "docked", _barWidth = "full";
+    private double _barHeight = 48, _barMargin = 8;
+    /// <summary>« dock » (le dock et les petits docks) ou « bar » (une barre façon Windows).</summary>
+    public string BarMode { get => _barMode == "bar" ? "bar" : "dock"; set => _barMode = value; }
+    /// <summary>Barre en bas (« bottom ») ou en haut (« top ») de l'écran.</summary>
+    public string BarPosition { get => _barPosition == "top" ? "top" : "bottom"; set => _barPosition = value; }
+    /// <summary>Hauteur de la barre, en pixels (36 à 72). Une case de la grille = la moitié de la hauteur utile.</summary>
+    public double BarHeight { get => double.IsNaN(_barHeight) ? 48 : Math.Clamp(_barHeight, 36, 72); set => _barHeight = value; }
+    /// <summary>« docked » (collée au bord) ou « floating » (flottante, coins arrondis, à <see cref="BarMargin"/> du bord).</summary>
+    public string BarShape { get => _barShape == "floating" ? "floating" : "docked"; set => _barShape = value; }
+    /// <summary>Écart entre la barre flottante et les bords de l'écran, en pixels (0 à 40).</summary>
+    public double BarMargin { get => double.IsNaN(_barMargin) ? 8 : Math.Clamp(_barMargin, 0, 40); set => _barMargin = value; }
+    /// <summary>« full » (tout l'écran) ou « fit » (ajustée au contenu, centrée).</summary>
+    public string BarWidth { get => _barWidth == "fit" ? "fit" : "full"; set => _barWidth = value; }
+    /// <summary>Fenêtres ouvertes dans la barre : icône + nom (sinon icône seule).</summary>
+    public bool BarLabels { get; set; }
+    /// <summary>Les fenêtres d'une même appli partagent une seule icône dans la barre.</summary>
+    public bool BarGroupWindows { get; set; } = true;
+
     public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }

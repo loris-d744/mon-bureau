@@ -127,16 +127,20 @@ public sealed record BarArrangement(IReadOnlyList<BarPlace> Places, int RunningS
 /// <summary>Calcul pur de la grille invisible de la barre.</summary>
 public static class BarGrid
 {
-    /// <summary>Les éléments flex ont une place de largeur 0 (leur position seulement).</summary>
-    public static BarArrangement Arrange(IReadOnlyList<BarItem> items, Func<BarItem, int> spanOf, int totalCells)
+    /// <summary>
+    /// Les éléments flex ont une place de largeur 0 (leur position seulement). <paramref name="cellsPerWindow"/> : largeur
+    /// d'une fenêtre ouverte (2 cases en icône seule, plus avec son nom) ; spanOf(running) en est un multiple.
+    /// </summary>
+    public static BarArrangement Arrange(IReadOnlyList<BarItem> items, Func<BarItem, int> spanOf, int totalCells, int cellsPerWindow = 2)
     {
+        int per = Math.Max(1, cellsPerWindow);
         var run = items.FirstOrDefault(i => i.Type == BarTypes.Running);
-        int count = run == null ? 0 : Math.Max(0, spanOf(run) / 2);
+        int count = run == null ? 0 : Math.Max(0, spanOf(run) / per);
         int shown = count;
 
         int Span(BarItem i) =>
             i.Type == BarTypes.Flex ? 0
-            : i == run && shown < count ? shown * 2 + 1   // + 1 case pour le bouton « plus »
+            : i == run && shown < count ? shown * per + 1   // + 1 case pour le bouton « plus »
             : Math.Max(0, spanOf(i));
         int Width(BarItem i) => i.Type == BarTypes.Flex ? 0 : Math.Max(0, i.Gap) + Span(i);
         int Sum(List<BarItem> g) => g.Sum(Width);

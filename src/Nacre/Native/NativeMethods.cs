@@ -280,6 +280,7 @@ internal static class NativeMethods
     public const int ABN_POSCHANGED = 0x1;
     public const int ABN_FULLSCREENAPP = 0x2;
 
+    public const int ABE_TOP = 1;
     public const int ABE_BOTTOM = 3;
 
     public const int ABS_AUTOHIDE = 0x1;

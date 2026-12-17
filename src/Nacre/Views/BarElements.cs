@@ -109,10 +109,12 @@ internal sealed class BarElements : IDisposable
         RefreshAll();
     }
 
-    /// <summary>Taille et arrondi de tous les exemplaires (onglet « Personnaliser »).</summary>
-    public void ApplySize(double iconSize, double roundness)
+    /// <summary>Taille et arrondi des exemplaires (onglet « Personnaliser ») : tous, ou ceux que filtre <paramref name="where"/>
+    /// (les petits docks et la barre n'ont pas la même taille d'icône).</summary>
+    public void ApplySize(double iconSize, double roundness, Func<FrameworkElement, bool>? where = null)
     {
-        foreach (var (el, live) in Snapshot()) live.Size?.Invoke(el, iconSize, roundness);
+        foreach (var (el, live) in Snapshot())
+            if (where == null || where(el)) live.Size?.Invoke(el, iconSize, roundness);
     }
 
     /// <summary>Arrête de suivre un élément (la barre l'appelle quand elle le retire de son contenu).</summary>

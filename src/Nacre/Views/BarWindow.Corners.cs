@@ -66,7 +66,8 @@ public partial class BarWindow
         LeftDock.Margin = new Thickness(CornerMargin, 0, 0, DockBottom);
         RightDock.Margin = new Thickness(0, 0, CornerMargin, DockBottom);
         LeftShadow.CornerRadius = RightShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
-        _elements.ApplySize(IconSize, Glass.Roundness);
+        // Les éléments de la barre ont leur propre taille (ApplyBarTheme)
+        _elements.ApplySize(IconSize, Glass.Roundness, el => !_barElements.Contains(el));
     }
 
     // ------------------------------------------------------------ mise à jour (toutes les 0,5 s)
@@ -146,10 +147,16 @@ public partial class BarWindow
                 var atl = anchor!.PointToScreen(new Point(0, 0));
                 var abr = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
                 double aleft = atl.X / dpi.DpiScaleX, aright = abr.X / dpi.DpiScaleX, atop = atl.Y / dpi.DpiScaleY, abottom = abr.Y / dpi.DpiScaleY;
+                // Un bouton de la barre : le volet se cale sur le bord de la barre, pas sur celui du bouton
+                if (anchor.IsDescendantOf(BarRoot))
+                {
+                    var bar = BarScreenRect();
+                    (atop, abottom) = (bar.Top / dpi.DpiScaleY, bar.Bottom / dpi.DpiScaleY);
+                }
                 double w = frame.DesiredSize.Width, h = frame.DesiredSize.Height;
                 double x = (aleft + aright) / 2 - w / 2;
                 p.HorizontalOffset = Math.Clamp(x, -pad + 4, Math.Max(-pad + 4, SystemParameters.PrimaryScreenWidth - w + pad - 4));
-                p.VerticalOffset = (atop + abottom) / 2 < SystemParameters.PrimaryScreenHeight / 2 ? abottom + 14 - pad : atop - h + 2 * pad - 14;
+                p.VerticalOffset = (atop + abottom) / 2 < SystemParameters.PrimaryScreenHeight / 2 ? abottom + 14 : atop - h + 2 * pad - 14; // le verre s'arrête à 14 px du bord de la barre (vérifié à l'écran)
                 return;
             }
             var tl = dock.PointToScreen(new Point(0, 0));

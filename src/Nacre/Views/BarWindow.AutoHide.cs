@@ -74,15 +74,15 @@ public partial class BarWindow
         return cls.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
     }
 
-    /// <summary>Hauteur à faire disparaître : le dock, sa marge et son ombre.</summary>
-    private double HiddenOffset => DockHeight + DockBottom + 30;
+    /// <summary>Hauteur à faire disparaître : le dock (ou la barre), sa marge et son ombre. La barre en haut part vers le haut.</summary>
+    private static double HiddenOffset => IsBarMode ? (BarOnTop ? -1 : 1) * (BarBand + BarShadowRoom) : DockHeight + DockBottom + 30;
 
     /// <summary>Une fenêtre d'appli touche la place du dock (là où il est quand il est sorti).</summary>
     private bool DockOverlapped()
     {
-        if (Shell.ActualWidth <= 0 || !IsLoaded) return false;
+        if ((IsBarMode ? BarRoot.ActualWidth : Shell.ActualWidth) <= 0 || !IsLoaded) return false;
         Rect r;
-        try { r = DockScreenRect(); }
+        try { r = IsBarMode ? BarScreenRect() : DockScreenRect(); }
         catch { return false; }
         // Rangé, le dock est descendu : on regarde sa place une fois remonté
         r.Offset(0, -_slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
@@ -95,9 +95,12 @@ public partial class BarWindow
         long now = Environment.TickCount64;
         // Le dock se cache si l'appli au premier plan prend tout l'écran, ou si une fenêtre passe dessous
         if (now - _lastCover >= 200) { _lastCover = now; _covered = AppCoversScreen() || DockOverlapped(); }
-        // Les petits docks laissent la place aux fenêtres qui passent dessous
-        if (now - _lastCorners >= 250) { _lastCorners = now; CheckCornersCovered(); }
-        if (GetCursorPos(out var cur)) WatchCorners(cur);
+        // Les petits docks laissent la place aux fenêtres qui passent dessous (en mode Barre, ils ne sont pas là)
+        if (!IsBarMode)
+        {
+            if (now - _lastCorners >= 250) { _lastCorners = now; CheckCornersCovered(); }
+            if (GetCursorPos(out var cur)) WatchCorners(cur);
+        }
         // Économie : on ne surveille le bas de l'écran souvent que quand un dock peut se cacher
         bool cornersHidable = _leftState.Covered || _rightState.Covered;
         // En plein écran (jeu, vidéo) on regarde moins souvent : le jeu garde toute la puissance
@@ -111,13 +114,14 @@ public partial class BarWindow
         if (!GetCursorPos(out var c)) return;
         int sh = GetSystemMetrics(SM_CYSCREEN);
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        // Le haut du dock à l'écran (en pixels), même quand il est rangé
-        double dockTop = sh - (DockHeight + DockBottom) * scale;
+        // Le bord intérieur du dock (ou de la barre) à l'écran, en pixels, même quand il est rangé
+        bool top = IsBarMode && BarOnTop;
+        double inner = IsBarMode ? (top ? BarBand * scale : sh - BarBand * scale) : sh - (DockHeight + DockBottom) * scale;
         // La largeur du dock à l'écran : seule la bande juste sous lui le fait sortir (sauf réglage « tout le bas »)
         var (left, right) = DockSpan();
         bool underDock = Theme.Current.DockReveal == "edge" || c.X >= left - 16 * scale && c.X <= right + 16 * scale;
 
-        if (c.Y >= sh - 2 && underDock)
+        if ((top ? c.Y <= 1 : c.Y >= sh - 2) && underDock)
         {
             _leftAt = DateTime.MaxValue;
             if (!_shown) Reveal();
@@ -127,7 +131,7 @@ public partial class BarWindow
 
         // Le dock reste tant que la souris est dessus, qu'un menu est ouvert ou que le panneau est déplié
         bool busy = App.Current.PanelExpanded || _preview?.IsOpen == true || _flyout?.IsOpen == true || AnyMenuOpen() || Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsMouseOver;
-        bool near = c.Y >= dockTop - 24 * scale && c.X >= left - 60 * scale && c.X <= right + 60 * scale;
+        bool near = (top ? c.Y <= inner + 24 * scale : c.Y >= inner - 24 * scale) && c.X >= left - 60 * scale && c.X <= right + 60 * scale;
         if (busy || near)
         {
             _leftAt = DateTime.MaxValue;
@@ -142,7 +146,7 @@ public partial class BarWindow
     {
         try
         {
-            var r = DockScreenRect();
+            var r = IsBarMode ? BarScreenRect() : DockScreenRect();
             if (r.Width > 0) return (r.Left, r.Right);
         }
         catch { }

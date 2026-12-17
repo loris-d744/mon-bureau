@@ -84,13 +84,17 @@ public sealed class DockPreview
         double sw = SystemParameters.PrimaryScreenWidth;
         double cx = (_anchor.Left + _anchor.Right) / 2 / scale;
         double bottom = _anchor.Top / scale - 12;
-        for (int r = rows.Count - 1; r >= 0; r--)
+        // Barre en haut de l'écran : les aperçus s'ouvrent dessous (la première ligne juste sous l'icône)
+        bool below = _anchor.Top / scale < SystemParameters.PrimaryScreenHeight / 2;
+        double topY = _anchor.Bottom / scale + 12;
+        for (int k = 0; k < rows.Count; k++)
         {
+            int r = below ? k : rows.Count - 1 - k;
             var row = rows[r];
             double rowW = row.Sum(i => sizes[i].Width) + Gap * (row.Count - 1);
             double rowH = row.Max(i => sizes[i].Height);
             double x = Math.Clamp(cx - rowW / 2, 8, sw - rowW - 8);
-            double y = bottom - rowH;
+            double y = below ? topY : bottom - rowH;
             foreach (int i in row)
             {
                 var tw = new ThumbWindow(wins[i]) { Left = x, Top = y + (rowH - sizes[i].Height), Width = sizes[i].Width, Height = sizes[i].Height };
@@ -103,6 +107,7 @@ public sealed class DockPreview
                 x += sizes[i].Width + Gap;
             }
             bottom = y - Gap;
+            topY = y + rowH + Gap;
         }
     }
 

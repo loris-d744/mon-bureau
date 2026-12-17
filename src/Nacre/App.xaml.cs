@@ -191,6 +191,7 @@ public partial class App : Application
             log.AppendLine($"Écran : {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
             log.AppendLine($"Bureau : {_desktop!.Left},{_desktop.Top} {_desktop.ActualWidth}x{_desktop.ActualHeight}");
             log.AppendLine($"Dock : {_bar!.Left},{_bar.Top} {_bar.ActualWidth}x{_bar.ActualHeight}, verre {_bar.DockScreenRect()}");
+            log.AppendLine("Barre : " + _bar.TestBar());
             foreach (var line in _bar!.TestDock()) log.AppendLine("Dock " + line);
             log.AppendLine($"Icônes cachées : {Tray.Icons.Count} (" + string.Join(", ", Tray.Icons.Select(i => i.Title?.Split('\n')[0])) + ")");
             log.AppendLine($"Applis : {Library.Apps.Count}, jeux : {Library.Games.Count}, covers : {Library.Games.Count(g => g.HasCover)}");

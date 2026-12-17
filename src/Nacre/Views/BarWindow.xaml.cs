@@ -28,8 +28,8 @@ public partial class BarWindow : Window
     public static double DockHeight => IconSize + 38;
     /// <summary>Place réservée en bas de l'écran (les fenêtres agrandies s'arrêtent au-dessus).</summary>
     public static double Reserve => AutoHide ? 0 : Band;
-    /// <summary>Hauteur de la bande du dock (sa fenêtre), qu'elle soit réservée ou non.</summary>
-    public static double Band => DockHeight + DockBottom + 10;
+    /// <summary>Hauteur de la bande du dock (sa fenêtre), qu'elle soit réservée ou non. En mode Barre : la barre et sa marge.</summary>
+    public static double Band => IsBarMode ? BarBand : DockHeight + DockBottom + 10;
     /// <summary>Marge au-dessus du dock, dans la fenêtre, pour le grossissement et le rebond des icônes.</summary>
     private const double Headroom = 40;
 
@@ -86,6 +86,9 @@ public partial class BarWindow : Window
     // ------------------------------------------------------------ onglet « Personnaliser »
 
     private double _lastReserve;
+    private string _lastPlace = "";
+    /// <summary>Ce qui décide de la place réservée et de la fenêtre : s'il change, l'AppBar se replace.</summary>
+    private static string PlaceKey => $"{Reserve}|{Band}|{IsBarMode}|{BarOnTop}";
 
     /// <summary>Taille des icônes et arrondi : le dock se redessine (et sa largeur suit, avec le ressort).</summary>
     private void ApplyTheme()
@@ -96,8 +99,10 @@ public partial class BarWindow : Window
         Shell.Height = DockHeight;
         ShellShadow.CornerRadius = new CornerRadius(30 * Glass.Roundness);
         ApplyCornerTheme();
-        // La place réservée en bas ne change que si la taille des icônes change (les fenêtres se replacent alors)
-        if (_hwnd != IntPtr.Zero && Math.Abs(Reserve - _lastReserve) > 0.5) SetAppBarPos();
+        // Dock ou barre : l'un ou l'autre s'affiche (les réglages des deux restent gardés)
+        ApplyBarTheme();
+        // La place réservée ne change que si la taille, le style ou la position changent (les fenêtres se replacent alors)
+        if (_hwnd != IntPtr.Zero && (Math.Abs(Reserve - _lastReserve) > 0.5 || PlaceKey != _lastPlace)) SetAppBarPos();
         _targetWidth = -1;
         if (IsLoaded) ResizeShell();
     }
@@ -121,14 +126,19 @@ public partial class BarWindow : Window
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
         _lastReserve = Reserve;
         int reserve = (int)Math.Round(Reserve * scale);
-        int winH = (int)Math.Round((Band + Headroom) * scale);
+        // Mode Barre : la fenêtre garde juste la place de l'ombre ; en haut de l'écran si la barre y est
+        bool top = IsBarMode && BarOnTop;
+        int winH = (int)Math.Round((Band + (IsBarMode ? BarShadowRoom : Headroom)) * scale);
         int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
         var abd = NewAbd();
-        abd.uEdge = ABE_BOTTOM;
-        abd.rc = new RECT { Left = 0, Top = sh - reserve, Right = sw, Bottom = sh };
+        abd.uEdge = top ? ABE_TOP : ABE_BOTTOM;
+        abd.rc = top ? new RECT { Left = 0, Top = 0, Right = sw, Bottom = reserve } : new RECT { Left = 0, Top = sh - reserve, Right = sw, Bottom = sh };
         SHAppBarMessage(ABM_QUERYPOS, ref abd);
-        abd.rc.Top = abd.rc.Bottom - reserve;
+        if (top) abd.rc.Bottom = abd.rc.Top + reserve;
+        else abd.rc.Top = abd.rc.Bottom - reserve;
         SHAppBarMessage(ABM_SETPOS, ref abd);
+        _lastPlace = PlaceKey;
+        if (top) { MoveWindow(_hwnd, 0, abd.rc.Top, sw, winH, true); return; }
         // La fenêtre est centrée (zone utile de l'écran ultra-large) et dépasse un peu vers le haut :
         // cette marge est transparente, donc les clics la traversent.
         // Toute la largeur : le dock reste centré, les petits docks peuvent aller plus loin sur les côtés
@@ -237,7 +247,8 @@ public partial class BarWindow : Window
         foreach (var gone in _running.Where(r => !runningKeys.Contains(r.Key)).ToList()) RemoveEntry(gone);
 
         RunningSep.Visibility = _running.Any(r => !_removing.Contains(r)) ? Visibility.Visible : Visibility.Collapsed;
-        ResizeShell();
+        if (IsBarMode) LayoutBar();
+        else ResizeShell();
     }
 
     private static string AppNameOf(string? exe, string title)
@@ -330,7 +341,8 @@ public partial class BarWindow : Window
 
     private void DockIcon_MouseEnter(object sender, MouseEventArgs e)
     {
-        DockFx.Magnify(sender, Theme.Current.Magnify);
+        // Dans la barre, pas de loupe : l'icône sortirait de la barre
+        if (!IsBarMode) DockFx.Magnify(sender, Theme.Current.Magnify);
         if (!Theme.Current.DockPreviews || EntryOf(sender) is not DockEntry d || sender is not FrameworkElement el) return;
         Rect r;
         try { r = new Rect(el.PointToScreen(new Point(0, 0)), el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight))); }
@@ -410,7 +422,8 @@ public partial class BarWindow : Window
         foreach (var item in BuildMenu(d)) menu.Items.Add(item);
         // Au-dessus de l'icône grossie par la loupe : sinon le bas du menu passe sous le dock et ne se clique pas
         double icon = TryFindResource("DockIconSize") is double sz ? sz : 48;
-        menu.VerticalOffset = -(icon * (Math.Max(1.18, Theme.Current.Magnify) - 1) + 6);
+        menu.VerticalOffset = IsBarMode ? 0 : -(icon * (Math.Max(1.18, Theme.Current.Magnify) - 1) + 6);
+        if (IsBarMode) menu.Placement = BarOnTop ? System.Windows.Controls.Primitives.PlacementMode.Bottom : System.Windows.Controls.Primitives.PlacementMode.Top;
     }
 
     private IEnumerable<Control> BuildMenu(DockEntry d)
@@ -464,9 +477,10 @@ public partial class BarWindow : Window
 
     private void Expand_Click(object sender, RoutedEventArgs e) => App.Current.ExpandPanel(focusSearch: false);
 
-    /// <summary>Rectangle du dock à l'écran, en pixels.</summary>
+    /// <summary>Rectangle du dock à l'écran, en pixels. En mode Barre : la place d'où part le panneau des applis (au-dessus de la barre).</summary>
     public Rect DockScreenRect()
     {
+        if (IsBarMode) return PanelOrigin();
         var tl = Shell.PointToScreen(new Point(0, 0));
         var br = Shell.PointToScreen(new Point(Shell.ActualWidth, Shell.ActualHeight));
         return new Rect(tl, br);

@@ -51,6 +51,51 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
+        <!-- Une icône de la barre (mode Barre) : icône seule, ou icône + nom pour une appli ouverte (réglage « BarLabels ») -->
+        <DataTemplate x:Key="BarIcon">
+            <Button x:Name="btn" Style="{StaticResource Flat}" Width="{DynamicResource BarSlot}" Height="{DynamicResource BarButtonHeight}" Click="DockIcon_Click" Loaded="DockIcon_Loaded"
+                    MouseEnter="DockIcon_MouseEnter" MouseLeave="DockIcon_MouseLeave"
+                    PreviewMouseDown="DockIcon_MiddleDown" PreviewMouseUp="DockIcon_MiddleUp" ContextMenuOpening="DockIcon_MenuOpening"
+                    ToolTip="{Binding Name}" ToolTipService.Placement="Top" ToolTipService.InitialShowDelay="250">
+                <Button.ContextMenu>
+                    <ContextMenu Placement="Top"/>
+                </Button.ContextMenu>
+                <Grid x:Name="face" Width="{DynamicResource BarSlotInner}" Height="{DynamicResource BarButtonHeight}">
+                    <Border x:Name="lit" CornerRadius="6" Margin="1,2" Background="#1AFFFFFF" Visibility="Hidden"/>
+                    <StackPanel x:Name="row" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid x:Name="art" Width="{DynamicResource BarIconSize}" Height="{DynamicResource BarIconSize}" RenderTransformOrigin="0.5,1">
+                            <Border x:Name="fallback" CornerRadius="6" Background="{DynamicResource AccentSoft}" Visibility="Collapsed">
+                                <TextBlock Text="{Binding Initial}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="Fant"/>
+                        </Grid>
+                        <TextBlock x:Name="label" Text="{Binding Name}" Visibility="Collapsed" Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="{DynamicResource BarLabelMax}"/>
+                    </StackPanel>
+                    <Border x:Name="dot" Width="6" Height="3" CornerRadius="1.5" Background="White" Opacity="0.7" VerticalAlignment="Bottom" Margin="0,0,0,2" Visibility="Hidden"/>
+                </Grid>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                    <Setter TargetName="fallback" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                    <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="label" Property="Visibility" Value="{DynamicResource BarLabelVisibility}"/>
+                    <Setter TargetName="btn" Property="Width" Value="{DynamicResource BarLabelSlot}"/>
+                    <Setter TargetName="face" Property="Width" Value="{DynamicResource BarLabelInner}"/>
+                    <Setter TargetName="row" Property="HorizontalAlignment" Value="{DynamicResource BarRunAlign}"/>
+                    <Setter TargetName="row" Property="Margin" Value="{DynamicResource BarRunMargin}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter TargetName="dot" Property="Width" Value="16"/>
+                    <Setter TargetName="dot" Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="dot" Property="Opacity" Value="1"/>
+                    <Setter TargetName="lit" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
         <ItemsPanelTemplate x:Key="Row">
             <StackPanel Orientation="Horizontal"/>
         </ItemsPanelTemplate>
@@ -99,6 +144,16 @@
                     </Border>
                 </Button>
             </StackPanel>
+        </local:Glass>
+    </Grid>
+
+    <!-- La barre façon Windows (mode Barre) : chaque élément est posé sur une grille invisible de cases (BarWindow.Bar.cs) -->
+    <Grid x:Name="BarRoot" VerticalAlignment="Bottom" Visibility="Collapsed">
+        <Border x:Name="BarShadow" Background="#C0000000">
+            <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="4" Opacity="0.35" Direction="270"/></Border.Effect>
+        </Border>
+        <local:Glass x:Name="BarGlass" CornerRadius="0">
+            <Canvas x:Name="BarCanvas" HorizontalAlignment="Left" VerticalAlignment="Top"/>
         </local:Glass>
     </Grid>
     </Grid>

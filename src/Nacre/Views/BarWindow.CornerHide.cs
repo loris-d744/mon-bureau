@@ -30,7 +30,7 @@ public partial class BarWindow
     /// <summary>Regarde (toutes les 250 ms) si une fenêtre passe sous chaque petit dock.</summary>
     private void CheckCornersCovered()
     {
-        bool on = Theme.Current.AutoHideCorners;
+        bool on = Theme.Current.AutoHideCorners && !IsBarMode;
         foreach (var (dock, st) in new[] { (LeftDock, _leftState), (RightDock, _rightState) })
             st.Covered = on && IsLoaded && dock.ActualWidth > 0 && (WindowUnder(ShownRect(dock, st)) || AppCoversScreen());
     }
@@ -143,6 +143,15 @@ public partial class BarWindow
     /// </summary>
     public IEnumerable<Rect> ReservedScreenRects()
     {
+        // Mode Barre : la place de la barre une fois sortie (les petits docks ne sont pas là)
+        if (IsBarMode)
+        {
+            if (!IsLoaded || BarRoot.ActualWidth <= 0) yield break;
+            var bar = BarScreenRect();
+            bar.Offset(0, -_slide.Y * VisualTreeHelper.GetDpi(this).DpiScaleY);
+            yield return bar;
+            yield break;
+        }
         if (!IsLoaded || Shell.ActualWidth <= 0) yield break;
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var dock = DockScreenRect();
