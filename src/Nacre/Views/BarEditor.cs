@@ -34,9 +34,17 @@ internal sealed class BarEditor
     /// </summary>
     internal static Func<WidgetKind, bool> BarWidgetAvailable { get; set; } = _ => false;
 
-    /// <summary>Ouvre le mode disposition sur la barre (sans effet en mode Dock ou s'il est déjà ouvert).</summary>
+    /// <summary>Ouvre le mode disposition sur la barre (sans effet en mode Dock ou s'il est déjà ouvert).
+    /// Règle : l'éditeur et les paramètres ne sont jamais ouverts ensemble (sinon l'un enregistrerait des valeurs que l'autre a changées).
+    /// Si les paramètres sont ouverts, l'éditeur ne s'ouvre pas : on ramène les paramètres devant. Ouvrir les paramètres pendant l'édition annule l'éditeur.
+    /// </summary>
     public static void Open(BarWindow bar)
     {
+        if (SettingsWindow.Current is { } settings)
+        {
+            try { if (settings.WindowState == WindowState.Minimized) settings.WindowState = WindowState.Normal; settings.Activate(); } catch { }
+            return;
+        }
         if (_current != null || !BarWindow.IsBarMode) return;
         _current = new BarEditor(bar);
         try { _current.Start(); }

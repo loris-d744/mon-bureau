@@ -11,6 +11,9 @@ namespace Nacre.Views;
 /// <summary>Paramètres de Nacre.</summary>
 public static class SettingsWindow
 {
+    /// <summary>La fenêtre des paramètres ouverte (null sinon). L'éditeur de la barre ne s'ouvre pas tant qu'elle l'est (voir <c>BarEditor.Open</c>).</summary>
+    public static Window? Current { get; private set; }
+
     /// <param name="show">false : la fenêtre est seulement construite (mode test).</param>
     public static Window Open(bool show = true, bool customTab = false, string? page = null)
     {
@@ -199,7 +202,12 @@ public static class SettingsWindow
         Grid.SetColumn(right, 1);
         root.Children.Add(right);
         w.Content = Ui.Frame(root);
-        if (show) w.ShowDialog();
+        if (show)
+        {
+            Current = w;
+            w.Closed += (_, _) => { if (ReferenceEquals(Current, w)) Current = null; };
+            w.ShowDialog();
+        }
         return w;
     }
 
