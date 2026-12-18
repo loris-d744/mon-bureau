@@ -21,6 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\Logo.png" />
     <PackageReference Include="ManagedShell" Version="0.0.379" />
   </ItemGroup>
 

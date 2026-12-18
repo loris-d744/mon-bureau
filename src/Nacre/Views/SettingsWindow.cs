@@ -212,7 +212,15 @@ public static partial class SettingsWindow
         Build();
 
         var left = new DockPanel { Width = 220, Margin = new Thickness(0, 0, 22, 0) };
-        var title = Ui.Title("Paramètres");
+        var logo = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Nacre;component/Assets/Logo.png"));
+        w.Icon = logo;
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Children =
+        {
+            new Image { Source = logo, Width = 38, Height = 38, Margin = new Thickness(0, 0, 10, 0), SnapsToDevicePixels = true },
+            new TextBlock { Text = T("Paramètres"), FontSize = 20, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+        } };
+        RenderOptions.SetBitmapScalingMode(title, BitmapScalingMode.HighQuality);
+        title.Margin = new Thickness(4, 0, 0, 14);
         DockPanel.SetDock(title, Dock.Top);
         left.Children.Add(title);
         var ver = new TextBlock { Text = $"Nacre {version}", Opacity = 0.45, FontSize = 12, Margin = new Thickness(12, 10, 0, 0) };

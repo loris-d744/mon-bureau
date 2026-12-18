@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icone.png" width="96" alt="Icône de Nacre">
+  <img src="docs/icone.png" width="128" alt="Icône de Nacre">
 </p>
 
 <h1 align="center">Nacre</h1>
@@ -15,7 +15,7 @@
   · Windows 11 · 64 bits · gratuit · rien d'autre à installer
 </p>
 
-![Le bureau Nacre : horloge, widgets et dock](docs/captures/bureau.jpg)
+![Le bureau Nacre : horloge, widgets et dock](docs/accueil.jpg)
 
 ---
 
