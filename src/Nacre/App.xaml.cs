@@ -141,6 +141,8 @@ public partial class App : Application
         if (cap >= 0 && cap + 1 < e.Args.Length) _ = RunCaptureAsync(e.Args[cap + 1]);
         int vit = Array.IndexOf(e.Args, "--vitrine");
         if (vit >= 0 && vit + 1 < e.Args.Length) _ = RunShowcaseAsync(e.Args[vit + 1]);
+        int par = Array.IndexOf(e.Args, "--parametres");
+        if (par >= 0 && par + 1 < e.Args.Length) _ = RunSettingsShotsAsync(e.Args[par + 1]);
     }
 
     /// <summary>Mode test : photographie les fenêtres, note l'état de Windows, puis quitte proprement.</summary>

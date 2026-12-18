@@ -1,0 +1,406 @@
+﻿using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using Nacre.Models;
+using Nacre.Services;
+
+namespace Nacre.Views;
+
+/// <summary>
+/// Paramètres : les petits éléments de mise en page (titre de page, cartes, interrupteurs) et les aperçus en direct
+/// (dock et verre, horloge, île et notifications). Les aperçus sont dessinés dans la fenêtre : ils n'enregistrent rien.
+/// </summary>
+public static partial class SettingsWindow
+{
+    private static readonly Brush DimText = Ui.B("#B3FFFFFF");
+
+    // =================================================================== mise en page
+
+    /// <summary>Titre de la page et une phrase qui dit à quoi elle sert.</summary>
+    private static StackPanel PageHeader(string title, string subtitle) => new()
+    {
+        Margin = new Thickness(0, 0, 0, 14),
+        Children =
+        {
+            new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.SemiBold },
+            new TextBlock { Text = subtitle, FontSize = 13, Foreground = DimText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) },
+        },
+    };
+
+    /// <summary>Une carte arrondie : un titre, une phrase d'explication (facultative), puis ses réglages.</summary>
+    private static Border Card(string? title, string? hint, params UIElement[] content)
+    {
+        var sp = new StackPanel();
+        if (title != null) sp.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold });
+        if (hint != null) sp.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = DimText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+        var body = new StackPanel { Margin = new Thickness(0, title != null || hint != null ? 8 : 0, 0, 0) };
+        foreach (var c in content) body.Children.Add(c);
+        sp.Children.Add(body);
+        return new Border
+        {
+            Background = Ui.B("#0EFFFFFF"), BorderBrush = Ui.B("#1CFFFFFF"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(0, 0, 0, 10), Child = sp,
+        };
+    }
+
+    /// <summary>Petit intitulé au-dessus d'un groupe de choix, dans une carte.</summary>
+    private static TextBlock SubLabel(string text) => new() { Text = text, FontSize = 13, Foreground = DimText, Margin = new Thickness(0, 10, 0, 5), TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>Un réglage sur une ligne : le nom (et une explication) à gauche, le contrôle à droite.</summary>
+    private static Grid LabeledRow(string label, string? hint, FrameworkElement control)
+    {
+        var g = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+        text.Children.Add(new TextBlock { Text = label, FontSize = 14, TextWrapping = TextWrapping.Wrap });
+        if (hint != null) text.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = DimText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(control, 1);
+        g.Children.Add(text);
+        g.Children.Add(control);
+        return g;
+    }
+
+    private static Grid SwitchRow(string label, string? hint, bool on, Action<bool> onChange)
+    {
+        var sw = new Switch(on);
+        sw.Toggled += onChange;
+        return LabeledRow(label, hint, sw);
+    }
+
+    /// <summary>Interrupteur allumé / éteint (allumé = couleur du thème). Un clic dessus ne déplace pas la fenêtre.</summary>
+    private sealed class Switch : Border
+    {
+        private readonly Border _knob;
+        public bool IsOn { get; private set; }
+        public event Action<bool>? Toggled;
+
+        public Switch(bool on)
+        {
+            Width = 44; Height = 24; CornerRadius = new CornerRadius(12); Cursor = Cursors.Hand; BorderThickness = new Thickness(1);
+            _knob = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            Child = _knob;
+            MouseLeftButtonDown += (_, e) => e.Handled = true;
+            MouseLeftButtonUp += (_, e) => { e.Handled = true; Set(!IsOn); Toggled?.Invoke(IsOn); };
+            Set(on);
+        }
+
+        private void Set(bool on)
+        {
+            IsOn = on;
+            if (on) { SetResourceReference(BackgroundProperty, "Accent"); BorderBrush = Brushes.Transparent; }
+            else { Background = Ui.B("#24FFFFFF"); BorderBrush = Ui.B("#40FFFFFF"); }
+            _knob.Margin = new Thickness(on ? 23 : 3, 0, 0, 0);
+            _knob.Opacity = on ? 1 : 0.75;
+        }
+    }
+
+    /// <summary>
+    /// Emplacement d'un aperçu, redessiné à chaque changement de réglage (<paramref name="refresh"/>) ;
+    /// un aperçu caché (autre onglet) ne se redessine qu'en redevenant visible.
+    /// </summary>
+    private static Border LiveHolder(Func<FrameworkElement> make, List<Action> refresh)
+    {
+        var holder = new Border { Margin = new Thickness(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Center, Child = make() };
+        bool stale = false;
+        void Draw()
+        {
+            if (!holder.IsVisible) { stale = true; return; }
+            holder.Child = make();
+            stale = false;
+        }
+        holder.IsVisibleChanged += (_, _) => { if (holder.IsVisible && stale) Draw(); };
+        refresh.Add(Draw);
+        return holder;
+    }
+
+    // =================================================================== aperçus
+
+    private const double SceneW = 560, SceneH = 210;
+    private static (string? path, ImageSource? img) _wpCache;
+
+    /// <summary>L'image de fond des aperçus : l'image perso choisie, sinon le fond du bureau de Nacre.</summary>
+    private static ImageSource? PreviewWallpaper(string? custom)
+    {
+        if (custom != null && File.Exists(custom))
+        {
+            if (_wpCache.path != custom) _wpCache = (custom, CoverService.LoadFile(custom, 900));
+            return _wpCache.img;
+        }
+        return (Glass.Backdrop as Image)?.Source;
+    }
+
+    /// <summary>Le fond d'un aperçu : le fond d'écran, sinon un dégradé de la couleur du thème avec quelques taches de couleur.</summary>
+    private static FrameworkElement Backdrop(ImageSource? wallpaper, Color accent)
+    {
+        var g = new Grid { Width = SceneW, Height = SceneH };
+        if (wallpaper != null)
+        {
+            g.Children.Add(new Image { Source = wallpaper, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            return g;
+        }
+        g.Background = new LinearGradientBrush(Color.FromRgb((byte)(accent.R * 0.5), (byte)(accent.G * 0.5), (byte)(accent.B * 0.5)), Color.FromRgb(0x12, 0x13, 0x1A), 35);
+        var c = new Canvas();
+        void Blob(double x, double y, double d, Color col) { var e = new System.Windows.Shapes.Ellipse { Width = d, Height = d, Fill = new SolidColorBrush(col) }; Canvas.SetLeft(e, x); Canvas.SetTop(e, y); c.Children.Add(e); }
+        Blob(60, 40, 120, Color.FromArgb(0xB0, accent.R, accent.G, accent.B));
+        Blob(330, 90, 170, Color.FromArgb(0x90, 0xF5, 0x9E, 0x3B));
+        Blob(200, 140, 110, Color.FromArgb(0x90, 0x3F, 0xC2, 0x7A));
+        g.Children.Add(c);
+        return g;
+    }
+
+    /// <summary>Cadre arrondi commun aux aperçus.</summary>
+    private static Border SceneFrame(Grid scene) => new()
+    {
+        CornerRadius = new CornerRadius(12), ClipToBounds = true, BorderBrush = Ui.B("#33FFFFFF"), BorderThickness = new Thickness(1),
+        Child = scene, Width = SceneW + 2, Height = SceneH + 2,
+    };
+
+    /// <summary>
+    /// Dessine une plaque de verre (ou de fond uni) à l'emplacement <paramref name="r"/> de l'aperçu, avec les mêmes
+    /// réglages que les vrais docks : flou du fond, voile blanc ou coloré, teinte sombre, liseré, arrondi et ombre.
+    /// </summary>
+    private static void GlassPlate(Grid scene, ThemeSettings t, Rect r, double radius, ImageSource? wallpaper)
+    {
+        var accent = Theme.AccentOf(t);
+        radius = Math.Min(r.Height / 2, radius * Math.Clamp(t.Roundness, 0.4, 1.4));
+        FrameworkElement At(FrameworkElement e) { e.Width = r.Width; e.Height = r.Height; e.HorizontalAlignment = HorizontalAlignment.Left; e.VerticalAlignment = VerticalAlignment.Top; e.Margin = new Thickness(r.X, r.Y, 0, 0); return e; }
+
+        if (t.Shadow > 0)
+            scene.Children.Add(At(new Border
+            {
+                CornerRadius = new CornerRadius(radius), Background = Ui.B("#01000000"),
+                Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Direction = 270, Opacity = 0.55 * Math.Clamp(t.Shadow, 0, 1) },
+            }));
+
+        Color Blend(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
+        if (t.Surface == "glass")
+        {
+            // Le fond, flouté, seulement sous la plaque
+            var blurred = Backdrop(wallpaper, accent);
+            blurred.Effect = new BlurEffect { Radius = Math.Clamp(t.Blur, 0, 60) * 0.6 };
+            scene.Children.Add(new Grid { Clip = new RectangleGeometry(r, radius, radius), Children = { blurred } });
+            double strength = (1 - Math.Clamp(t.Clarity, 0, 1)) * 3, ct = Math.Clamp(t.ColorTint, 0, 1);
+            double top = Math.Max(0x2A * strength, 0x78 * ct), bottom = Math.Max(0x12 * strength, 0x50 * ct);
+            double hue = Math.Min(1, ct * 1.6);
+            byte Mix(byte channel) => (byte)Math.Round(255 + (channel - 255) * hue);
+            Color Veil(double alpha) => Color.FromArgb((byte)Math.Clamp(alpha, 0, 255), Mix(accent.R), Mix(accent.G), Mix(accent.B));
+            scene.Children.Add(At(new Border { CornerRadius = new CornerRadius(radius), Background = new LinearGradientBrush(Veil(top), Veil(bottom), 90) }));
+            if (t.Darkness > 0) scene.Children.Add(At(new Border { CornerRadius = new CornerRadius(radius), Background = new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(t.Darkness, 0, 0.6) * 255), 0, 0, 0)) }));
+        }
+        else
+        {
+            var base0 = Blend(Color.FromRgb(0x26, 0x27, 0x30), accent, Math.Clamp(t.ColorTint, 0, 1) * 0.55);
+            base0 = Blend(base0, Colors.Black, Math.Clamp(t.Darkness, 0, 0.6));
+            Brush fill = t.Surface == "shaded"
+                ? new LinearGradientBrush(Blend(base0, Colors.White, 0.10), Blend(base0, Colors.Black, 0.28), 90)
+                : new SolidColorBrush(base0);
+            scene.Children.Add(At(new Border { CornerRadius = new CornerRadius(radius), Background = fill }));
+        }
+        double rim = Math.Clamp(t.Rim, 0, 1) * (t.Surface == "glass" ? 1 : t.Surface == "shaded" ? 0.8 : 0.45);
+        scene.Children.Add(At(new Border
+        {
+            CornerRadius = new CornerRadius(radius), BorderThickness = new Thickness(1.2),
+            BorderBrush = new LinearGradientBrush(Color.FromArgb((byte)(0xB0 * rim), 255, 255, 255), Color.FromArgb((byte)(0x30 * rim), 255, 255, 255), 90),
+        }));
+    }
+
+    /// <summary>Icônes des applis du dock (ou des carrés de couleur si le dock est vide), pour les aperçus.</summary>
+    private static List<ImageSource?> DockIcons(int count)
+    {
+        var list = new List<ImageSource?>();
+        try { list.AddRange(App.Current.Library.Dock.Select(a => a.Icon).Where(i => i != null).Take(count)); } catch { }
+        while (list.Count < count) list.Add(null);
+        return list;
+    }
+
+    private static FrameworkElement IconTile(ImageSource? icon, double size, Color fallback) => icon != null
+        ? new Image { Source = icon, Width = size, Height = size }
+        : new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 4.5), Background = new SolidColorBrush(fallback) };
+
+    /// <summary>
+    /// Aperçu du verre et du dock : un morceau de bureau avec un widget et le dock (taille des icônes, grossissement,
+    /// petits docks dans les coins), dessinés avec les réglages en cours.
+    /// </summary>
+    private static FrameworkElement DockScene(ThemeSettings t, string? customWallpaper)
+    {
+        var wp = PreviewWallpaper(customWallpaper);
+        var accent = Theme.AccentOf(t);
+        var scene = new Grid { Width = SceneW, Height = SceneH };
+        scene.Children.Add(Backdrop(wp, accent));
+
+        // Un widget (heure et date) en haut à gauche
+        var widget = new Rect(22, 20, 158, 84);
+        GlassPlate(scene, t, widget, 20, wp);
+        scene.Children.Add(new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(widget.X + 16, widget.Y + 12, 0, 0),
+            Children =
+            {
+                new TextBlock { Text = DateTime.Now.ToString("HH:mm"), FontSize = 30, FontWeight = FontWeights.Light, FontFamily = new FontFamily(t.UiFont) },
+                new TextBlock { Text = DateTime.Now.ToString("dddd d MMMM", L.Culture), FontSize = 11, Opacity = 0.8, FontFamily = new FontFamily(t.UiFont) },
+            },
+        });
+
+        // Le dock : 6 icônes à l'échelle de l'aperçu ; la 3e est « survolée » (grossissement)
+        double s = Math.Round(t.DockIcon * 0.5), gap = 7, big = Math.Round(s * Math.Max(1, t.Magnify));
+        var icons = DockIcons(6);
+        var fallbacks = new[] { accent, Color.FromRgb(0xF5, 0x9E, 0x3B), Color.FromRgb(0x3F, 0xC2, 0x7A), Color.FromRgb(0xF2, 0x5C, 0x9A), Color.FromRgb(0x2E, 0xC4, 0xC9), Color.FromRgb(0x9A, 0xA3, 0xB5) };
+        double dockW = 6 * s + (big - s) + 7 * gap, dockH = s + 2 * gap;
+        var dock = new Rect((SceneW - dockW) / 2, SceneH - dockH - 10, dockW, dockH);
+        GlassPlate(scene, t, dock, 20, wp);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(dock.X + gap, dock.Bottom - gap - big, 0, 0) };
+        for (int i = 0; i < 6; i++)
+        {
+            double size = i == 2 ? big : s;
+            var tile = IconTile(icons[i], size, fallbacks[i]);
+            var cell = new Grid { Width = size, Height = big, Margin = new Thickness(0, 0, gap, 0) };
+            tile.VerticalAlignment = VerticalAlignment.Bottom;
+            cell.Children.Add(tile);
+            if (i == 0) cell.Children.Add(new Border { Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Background = Brushes.White, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -6) });
+            row.Children.Add(cell);
+        }
+        scene.Children.Add(row);
+
+        // Les deux petits docks des coins
+        foreach (var x in new[] { 14.0, SceneW - 14 - 70 })
+        {
+            var corner = new Rect(x, SceneH - 34, 70, 24);
+            GlassPlate(scene, t, corner, 12, wp);
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(corner.X + 12, corner.Y + 8, 0, 0) };
+            for (int k = 0; k < 3; k++) dots.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Ui.B("#D0FFFFFF"), Margin = new Thickness(0, 0, 8, 0) });
+            scene.Children.Add(dots);
+        }
+        return SceneFrame(scene);
+    }
+
+    /// <summary>Aperçu de la barre : l'image d'un style, en grand.</summary>
+    private static FrameworkElement BarScene(ThemeSettings t, List<BarItem>? items, string? customWallpaper) => new Viewbox
+    {
+        Width = SceneW, Stretch = Stretch.Uniform,
+        Child = StyleThumb(new NacreStyle { Theme = t, BarItems = items ?? BarLayout.Default() }, 270, 100, PreviewWallpaper(customWallpaper)),
+    };
+
+    /// <summary>Aperçu de l'horloge du bureau : police, épaisseur, couleur, format et date en cours, sur le fond choisi.</summary>
+    private static FrameworkElement ClockScene(ThemeSettings t, string? customWallpaper)
+    {
+        var wp = PreviewWallpaper(customWallpaper);
+        var accent = Theme.AccentOf(t);
+        var scene = new Grid { Width = SceneW, Height = SceneH };
+        scene.Children.Add(Backdrop(wp, accent));
+        scene.Children.Add(new Border { Background = Ui.B("#30000000") });
+
+        Color color = Colors.White;
+        if (t.ClockColor == "accent") color = accent;
+        else try { color = (Color)ColorConverter.ConvertFromString(t.ClockColor); } catch { }
+        FontWeight weight = FontWeights.Light;
+        try { weight = (FontWeight)new FontWeightConverter().ConvertFromString(t.ClockWeight)!; } catch { }
+        var now = DateTime.Now;
+        string time = t.ClockFormat switch
+        {
+            "24s" => now.ToString("HH:mm:ss"),
+            "12" => now.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+            _ => now.ToString("HH:mm"),
+        };
+        var shadow = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 0, Opacity = 0.45 };
+        var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new TextBlock
+        {
+            Text = time, FontSize = Math.Clamp(t.ClockSize, 60, 260) * 0.5, FontWeight = weight, Foreground = new SolidColorBrush(color),
+            HorizontalAlignment = HorizontalAlignment.Center, Effect = shadow,
+            FontFamily = new FontFamily(string.IsNullOrWhiteSpace(t.ClockFont) ? "Segoe UI" : t.ClockFont),
+        });
+        if (t.ClockDate)
+            stack.Children.Add(new TextBlock { Text = now.ToString("dddd d MMMM", L.Culture), FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.9, Effect = shadow });
+        scene.Children.Add(stack);
+        return SceneFrame(scene);
+    }
+
+    /// <summary>
+    /// Aperçu de l'île et des notifications : la zone du haut qui fait sortir l'île (à l'échelle de l'écran), l'île avec ce
+    /// qu'elle montre, les bulles en haut à droite et la cloche dans le petit dock.
+    /// </summary>
+    private static FrameworkElement IslandScene(ThemeSettings t, string? customWallpaper)
+    {
+        var wp = PreviewWallpaper(customWallpaper);
+        var accent = Theme.AccentOf(t);
+        var iconFont = (FontFamily)Application.Current.Resources["IconFont"];
+        var scene = new Grid { Width = SceneW, Height = SceneH };
+        scene.Children.Add(Backdrop(wp, accent));
+        scene.Children.Add(new Border { Background = Ui.B("#40000000") });
+
+        // La zone qui fait sortir l'île, à l'échelle de l'écran
+        double zone = Math.Clamp(t.IslandZone, 120, 900) / Math.Max(800, SystemParameters.PrimaryScreenWidth) * SceneW;
+        scene.Children.Add(new Border
+        {
+            Width = zone, Height = 5, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(0xC0, accent.R, accent.G, accent.B)), CornerRadius = new CornerRadius(0, 0, 3, 3),
+            Opacity = t.IslandEnabled ? 1 : 0.3,
+        });
+
+        // L'île et ce qu'elle montre
+        var parts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
+        TextBlock Glyph(string g) => new() { Text = g, FontFamily = iconFont, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        if (t.IslandMusic)
+        {
+            parts.Children.Add(new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(accent), Margin = new Thickness(0, 0, 8, 0), Child = new TextBlock { Text = "", FontFamily = iconFont, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            parts.Children.Add(new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0),
+                Children =
+                {
+                    new Border { Width = 70, Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.B("#D0FFFFFF"), Margin = new Thickness(0, 0, 0, 5) },
+                    new Border { Width = 46, Height = 5, CornerRadius = new CornerRadius(3), Background = Ui.B("#70FFFFFF"), HorizontalAlignment = HorizontalAlignment.Left },
+                },
+            });
+        }
+        if (t.IslandShelf) parts.Children.Add(Glyph(""));
+        if (t.IslandApps)
+            foreach (var icon in DockIcons(3)) { var tile = IconTile(icon, 20, Color.FromRgb(0x9A, 0xA3, 0xB5)); tile.Margin = new Thickness(0, 0, 6, 0); parts.Children.Add(tile); }
+        if (parts.Children.Count == 0) parts.Children.Add(new Border { Width = 60 });
+        scene.Children.Add(new Border
+        {
+            Height = 42, CornerRadius = new CornerRadius(21), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 14, 0, 0), Child = parts, Opacity = t.IslandEnabled ? 1 : 0.25,
+            BorderBrush = Ui.B("#30FFFFFF"), BorderThickness = new Thickness(1),
+        });
+        if (!t.IslandEnabled)
+            scene.Children.Add(new TextBlock { Text = T("Désactivée"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 62, 0, 0), Opacity = 0.8 });
+
+        // Les bulles de notification en haut à droite
+        if (t.NotifToasts)
+            for (int i = 0; i < 2; i++)
+                scene.Children.Add(new Border
+                {
+                    Width = 132, Height = 40, CornerRadius = new CornerRadius(10), Background = Ui.B("#E6202229"), BorderBrush = Ui.B("#30FFFFFF"), BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 14 + i * 48, 14, 0),
+                    Child = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(5), Background = i == 0 ? new SolidColorBrush(accent) : Ui.B("#3FC27A"), Margin = new Thickness(0, 0, 8, 0) },
+                            new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children =
+                            {
+                                new Border { Width = 70, Height = 5, CornerRadius = new CornerRadius(3), Background = Ui.B("#D0FFFFFF"), Margin = new Thickness(0, 0, 0, 5) },
+                                new Border { Width = 56, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.B("#70FFFFFF"), HorizontalAlignment = HorizontalAlignment.Left },
+                            } },
+                        },
+                    },
+                });
+
+        // Le petit dock de droite, avec la cloche
+        var corner = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        foreach (var g in new[] { "", "" }) corner.Children.Add(Glyph(g));
+        if (t.NotifBell) corner.Children.Add(Glyph(""));
+        scene.Children.Add(new Border
+        {
+            Height = 30, CornerRadius = new CornerRadius(15), Background = Ui.B("#A0202229"), BorderBrush = Ui.B("#30FFFFFF"), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 12), Child = corner,
+        });
+        return SceneFrame(scene);
+    }
+}

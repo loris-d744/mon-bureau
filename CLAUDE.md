@@ -30,7 +30,9 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
   - `Services/SelfTests.cs` : `Nacre.exe --tests <fichier>` écrit PASS / FAIL par test puis `TOTAL x/y` (logique de la grille et des styles, sans fenêtre).
   - `Views/DesktopWindow*` : le bureau (heure, widgets, panneau applis et jeux).
   - `Views/GameMenuWindow*` : le menu de jeux plein écran (manette et clavier).
-  - `Views/SettingsWindow.cs` : les paramètres. `Views/Dialogs.cs` : `DarkWindow`, base des fenêtres.
+  - `Views/SettingsWindow.cs` : les paramètres, 7 onglets (Général, Styles, Apparence, Dock et barre, Bureau, Île et notifications,
+    Jeux ; `PageName` accepte encore les anciens noms). `SettingsWindow.Previews.cs` : cartes, interrupteurs et aperçus en direct
+    (dock et verre, barre, horloge, île), redessinés à chaque réglage. `Views/Dialogs.cs` : `DarkWindow`, base des fenêtres.
   - `Views/Glass.cs` + `BlurBehind.cs` : l'effet verre (flou réel de Windows sous les verres flottants).
   - `Views/SafeArea.cs` : adaptation à l'écran. `Side()` garde le contenu dans une zone 16:9 centrale
     (écrans ultra-larges) ; `Fit` réduit l'heure et le menu de jeux sur les petits écrans.
@@ -56,6 +58,8 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
   - `--diagnostic <fichier>` : liste les jeux, les applis, le dock et les fenêtres ouvertes.
   - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 14 captures de l'écran
     (bureau, widgets en disposition, île, notifications, dock, son, réglages rapides, icônes cachées, applis, jeux, apparence, réglages de l'île, barre en aperçu, menu de jeux) avec musique et notifications de démo, puis quitte.
+  - `--parametres <dossier>` : image de chaque onglet des paramètres (jamais « Jeux », qui contient la clé Steam), fenêtre de Nacre
+    seule (sans le reste de l'écran) et page entière ; n'enregistre rien, puis quitte. Sert aux captures `docs/captures/parametres-*.png`.
 - Avant un test qui change les réglages, sauvegarder `settings.json` et le remettre après.
 - Pour tester d'autres résolutions : changer la résolution juste le temps du test (ChangeDisplaySettings,
   sans l'enregistrer), et toujours la remettre ensuite dans un `finally`.
@@ -78,8 +82,7 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 
 ## Où on en est
 
-- Dernière version publiée : **v1.3.1** (correctif de la v1.3 : allègement processeur et mémoire, grille plus légère, espace
-  entre la barre et les fenêtres, fermeture propre du menu des applis). Numéros de version : toujours `1.3.1`, `1.4`… (jamais
+- Dernière version publiée : **v1.3.2** (paramètres refaits : 7 onglets clairs, cartes, interrupteurs et aperçus en direct). Numéros de version : toujours `1.3.1`, `1.4`… (jamais
   `1.31` : la mise à jour compare chaque nombre, `1.31` passerait devant `1.4`). `Nacre.exe --tests` doit donner `TOTAL 26/26`.
 - Rien en cours.
 - Limites connues et idées à venir : voir les sections correspondantes du `README.md`

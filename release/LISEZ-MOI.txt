@@ -54,9 +54,10 @@ et la page GitHub du projet (recherche de mises à jour, désactivable).
   « Disposer les widgets » pour les déplacer et les agrandir.
 - Bouton « Menu jeux » en haut : tes jeux en plein écran, à la manette
   Xbox ou à la souris.
-- Bouton engrenage en haut : les paramètres (clé Steam, fond d'écran,
-  démarrage avec Windows) et l'onglet « Personnaliser » (couleur, verre
-  liquide ou fond uni, dock, horloge).
+- Bouton engrenage en haut : les paramètres, avec des aperçus en direct.
+  Onglets : Général (démarrage, langue, mises à jour), Styles, Apparence
+  (couleur, verre liquide ou fond uni), Dock et barre, Bureau (fond
+  d'écran, horloge), Île et notifications, Jeux (clé Steam).
 
 Le dock se range quand une fenêtre passe dessous ou qu'une appli prend
 tout l'écran : mets la souris tout en bas de l'écran pour le faire revenir.

@@ -21,7 +21,7 @@
 
 ## Installer en 1 minute
 
-1. Télécharge **Nacre-v1.3.1.zip** dans la page [Releases](../../releases/latest).
+1. Télécharge **Nacre-v1.3.2.zip** dans la page [Releases](../../releases/latest).
 2. Clic droit sur le zip > **Extraire tout**.
 3. Double-clique sur **Installer Nacre**.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**
@@ -35,6 +35,22 @@ Tout est retiré et la barre des tâches Windows revient. Le mode d'emploi compl
 `LISEZ-MOI.txt` du zip.
 
 ---
+
+## Nouveau dans la v1.3.2
+
+- **Des paramètres tout neufs**, plus clairs et plus visuels : 7 onglets bien rangés (Général, Styles, Apparence,
+  Dock et barre, Bureau, Île et notifications, Jeux), des cartes avec une phrase d'explication, et des interrupteurs
+  pour tout ce qui s'allume ou s'éteint.
+- **Des aperçus en direct** : un morceau de ton bureau, avec ton vrai fond d'écran, montre tout de suite le verre,
+  la couleur, la taille du dock, la barre, l'horloge ou l'île pendant que tu changes un réglage.
+- **Dock ou Barre** se choisit avec deux grandes vignettes ; seuls les réglages du style choisi s'affichent.
+- **Styles** : ton style actuel en grand, avec **Enregistrer mon style** et **Importer** juste à côté.
+
+| Apparence | Dock et barre |
+|:---:|:---:|
+| <img src="docs/captures/parametres-apparence.png" width="440"> | <img src="docs/captures/parametres-dock-barre.png" width="440"> |
+| **Bureau** | **Styles** |
+| <img src="docs/captures/parametres-bureau.png" width="440"> | <img src="docs/captures/parametres-styles.png" width="440"> |
 
 ## Nouveau dans la v1.3.1
 
@@ -87,7 +103,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 - **Étagère à fichiers** : glisse-y des fichiers pour les garder sous la main, puis reprends-les
   pour les déposer ailleurs.
 - **Raccourcis d'applis**, si tu veux : tu choisis lesquelles.
-- Tout se règle dans **Paramètres > Dynamic Island** : ce qu'elle montre et la largeur de la zone qui la fait sortir.
+- Tout se règle dans **Paramètres > Île et notifications** : ce qu'elle montre et la largeur de la zone qui la fait sortir.
 
 ### Notifications
 
@@ -117,7 +133,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 - La bibliothèque de jeux se met à jour **toute seule** dès qu'un jeu est installé.
 - **Beaucoup plus léger** : environ 120 Mo de mémoire au lieu de près d'1 Go, et presque rien pour le processeur au repos.
 
-<img src="docs/captures/parametres-ile.jpg" alt="Les paramètres de la Dynamic Island" width="620">
+<img src="docs/captures/parametres-ile.png" alt="Les paramètres de la Dynamic Island" width="620">
 
 ---
 
@@ -128,7 +144,7 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 <img src="docs/captures/dock.jpg" alt="Le dock" width="620">
 
 - Tes applis épinglées et les fenêtres ouvertes, avec un léger grossissement au survol.
-- Tu choisis les applis du dock : **Paramètres > Dock > Applis du dock** (ajouter, remettre dans l'ordre, retirer),
+- Tu choisis les applis du dock : **Paramètres > Dock et barre > Applis du dock** (ajouter, remettre dans l'ordre, retirer),
   ou clic droit sur une icône. Une appli ouverte reste sur son icône, jamais en double.
 - Clic droit sur une icône : épingler, déplacer, ouvrir une nouvelle fenêtre, réduire, fermer.
 - Le dock se range quand une fenêtre passe dessous ou qu'une appli prend tout l'écran,
@@ -141,11 +157,11 @@ Passe la souris tout en haut, au milieu de l'écran : l'île sort, en verre liqu
 
 ![La barre façon Windows (début, centre et fin) : mini-widgets météo et système à gauche, applis au centre, heure et réglages à droite](docs/captures/barre.jpg)
 
-- **Dock ou Barre** : **Paramètres > Dock > Style du bureau**. Le dock façon Mac, ou une barre façon Windows,
+- **Dock ou Barre** : **Paramètres > Dock et barre**. Le dock façon Mac, ou une barre façon Windows,
   en bas ou en haut de l'écran, collée au bord ou flottante, sur toute la largeur ou ajustée à son contenu.
   Le dock et la barre gardent chacun leurs réglages : on passe de l'un à l'autre sans rien perdre.
 - **Tout se place sur une grille invisible** : clic droit sur le bouton des applis > **Modifier la barre**
-  (ou **Paramètres > Barre > Modifier la disposition…**). On fait glisser les éléments (applis, recherche,
+  (ou **Paramètres > Dock et barre > Modifier la disposition…**). On fait glisser les éléments (applis, recherche,
   heure, réseau, son, séparateur, espace flexible…) : ils se calent tout seuls, sans jamais se chevaucher.
   Échap ou **Annuler** remet la barre comme avant.
 - **Mini-widgets dans la barre** : musique, météo, système, minuteur, note, compte à rebours, horloges du monde,
@@ -189,7 +205,7 @@ Filtres par plateforme, et tout se pilote à la **manette Xbox** (A jouer, B fer
 
 ### Des widgets et une horloge à ton goût
 
-<img src="docs/captures/personnaliser.jpg" alt="Paramètres, onglet Apparence" width="420" align="right">
+<img src="docs/captures/parametres-bureau.png" alt="Paramètres, onglet Bureau : horloge et fond" width="420" align="right">
 
 - **Widgets** : musique en cours, météo, calendrier, système (processeur, mémoire, disque), jeux récents,
   son, réseau, icônes cachées, note, consommation IA, minuteur, horloges du monde, presse-papiers.

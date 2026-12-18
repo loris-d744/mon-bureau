@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -14,6 +14,74 @@ namespace Nacre;
 /// </summary>
 public partial class App
 {
+    /// <summary>
+    /// <c>Nacre.exe --parametres dossier</c> : ouvre chaque onglet des paramètres (jamais « Jeux », qui contient la clé Steam)
+    /// et enregistre une image de la fenêtre de Nacre seule, plus une image de la page entière ; rien n'est enregistré
+    /// dans les réglages. Puis quitte.
+    /// </summary>
+    private async Task RunSettingsShotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        await Task.Delay(6000);
+        static void Save(FrameworkElement el, string file)
+        {
+            el.UpdateLayout();
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(el);
+            int pw = (int)(el.ActualWidth * dpi.DpiScaleX), ph = (int)(el.ActualHeight * dpi.DpiScaleY);
+            if (pw <= 0 || ph <= 0) return;
+            var rtb = new RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+            // Fond sombre de la fenêtre sous la page (sinon le texte blanc ne se voit pas)
+            var dv = new System.Windows.Media.DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                var r = new Rect(0, 0, el.ActualWidth, el.ActualHeight);
+                dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x1D, 0x24)), null, r);
+                dc.DrawRectangle(new System.Windows.Media.VisualBrush(el), null, r);
+            }
+            rtb.Render(dv);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(file);
+            enc.Save(fs);
+        }
+        static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (c is T t) yield return t;
+                foreach (var x in All<T>(c)) yield return x;
+            }
+        }
+        var pages = new[] { ("Général", "1-general"), ("Styles", "2-styles"), ("Apparence", "3-apparence"), ("Dock et barre", "4-dock"), ("Bureau", "6-bureau"), ("Île et notifications", "7-ile") };
+        try
+        {
+            foreach (var (page, name) in pages)
+            {
+                var sw = SettingsWindow.Open(show: false, page: page);
+                sw.Show();
+                await Task.Delay(1500);
+                Save((FrameworkElement)sw.Content, Path.Combine(dir, name + ".png"));
+                var scroll = All<System.Windows.Controls.ScrollViewer>(sw).First(s => s.Content is System.Windows.Controls.Border);
+                Save((FrameworkElement)scroll.Content, Path.Combine(dir, name + "-page.png"));
+                if (page == "Dock et barre")
+                {
+                    // L'autre style, comme un clic sur sa vignette (aperçu seulement : « Fermer » revient comme avant)
+                    var other = All<System.Windows.Controls.Button>(sw).First(b => b.Content is System.Windows.Controls.Border bd && bd.Child is System.Windows.Controls.DockPanel
+                        && All<System.Windows.Controls.TextBlock>(bd).Any(t => t.Text == Services.L.T(BarWindow.IsBarMode ? "Dock" : "Barre")));
+                    other.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    await Task.Delay(1500);
+                    Save((FrameworkElement)sw.Content, Path.Combine(dir, "5-barre.png"));
+                    Save((FrameworkElement)scroll.Content, Path.Combine(dir, "5-barre-page.png"));
+                }
+                sw.Close();
+                await Task.Delay(800);
+            }
+        }
+        catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "erreur.txt"), ex.ToString()); }
+        Quit();
+    }
+
     private async Task RunShowcaseAsync(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -109,7 +177,7 @@ public partial class App
             Grab(dir, "8-personnaliser");
             sw.Close();
             await Task.Delay(500);
-            sw = SettingsWindow.Open(show: false, page: "Dynamic Island");
+            sw = SettingsWindow.Open(show: false, page: "Île et notifications");
             sw.Show();
             await Task.Delay(1200);
             Grab(dir, "13-parametres-ile");

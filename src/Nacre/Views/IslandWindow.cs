@@ -205,7 +205,7 @@ public sealed class IslandWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 10, 0), Opacity = 0.55,
             Content = new TextBlock { Text = "", FontFamily = IconFont, FontSize = 12 },
         };
-        settings.Click += (_, _) => { Close_(); SettingsWindow.Open(page: "Dynamic Island"); };
+        settings.Click += (_, _) => { Close_(); SettingsWindow.Open(page: "Île et notifications"); };
         var grid = new Grid { Children = { row, settings } };
         _content.Content = grid;
 
