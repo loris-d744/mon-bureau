@@ -53,7 +53,9 @@ installateur retire l'ancienne installation. La page GitHub s'appelle maintenant
 - Exe de debug : `src/Nacre/bin/Debug/net8.0-windows10.0.19041.0/Nacre.exe`.
 - Copie installée : `%LOCALAPPDATA%\Programs\Nacre\Nacre.exe`. Une seule instance tourne à la fois :
   lancer `Nacre.exe --quitter` sur la copie installée avant de lancer celle de debug, puis relancer
-  la copie installée à la fin.
+  la copie installée à la fin avec `schtasks /run /tn Nacre` (sa tâche de démarrage). **Jamais avec `Start-Process`** :
+  les programmes lancés depuis le terminal de Claude sont arrêtés quand Claude a fini de travailler (Nacre « plante »
+  sans aucune trace : ni `erreurs.log`, ni rapport Windows).
 - Modes utiles :
   - `--diagnostic <fichier>` : liste les jeux, les applis, le dock et les fenêtres ouvertes.
   - `--vitrine <dossier>` : réduit les fenêtres, ajoute des widgets de démo, prend 14 captures de l'écran
